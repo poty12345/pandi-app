@@ -1,5 +1,5 @@
 'use strict';
-// FestiRuta: comparte coche, alojamiento o compañía para ir a festivales, conciertos y partidos.
+// Junto: comparte coche, alojamiento o compañía para ir a festivales, conciertos y partidos.
 // Sin servidor propio: los anuncios y mensajes viajan por servidores públicos Nostr; los chats van cifrados de extremo a extremo.
 {
 const $ = s => document.querySelector(s);
@@ -9,7 +9,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const RELAYS = (NV.relays && NV.relays.length) ? NV.relays : ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom'];
 const K_PROF = 30580, K_LIST = 30581, K_MSG = 4582, K_RATE = 30583, K_EVT = 30584;
-const TAG = 'festiruta';
+const TAG = 'festiruta'; // nombre interno antiguo: no cambiar, lo usan los anuncios ya publicados
 
 /* ================= Conexión con los servidores ================= */
 const Pool = {
@@ -83,7 +83,7 @@ const TYPES = { coche: { name: 'Coche', verb: 'plazas en coche', price: '€/pla
 
 // Lista de eventos: viene dentro de la app (eventos.js) y se actualiza sola desde la web al abrirla
 const CATS = { festival: 'Festivales', concierto: 'Conciertos', futbol: 'Fútbol', baloncesto: 'Baloncesto', motor: 'Motor', tenis: 'Tenis', fiesta: 'Fiestas' };
-const EVENTS_URL = location.protocol === 'https:' ? 'eventos.json' : 'https://poty12345.github.io/pandi-app/festiruta/eventos.json';
+const EVENTS_URL = location.protocol === 'https:' ? 'eventos.json' : 'https://poty12345.github.io/pandi-app/junto/eventos.json';
 function takeEvents(d) {
   if (!d || !Array.isArray(d.eventos)) return false;
   for (const e of d.eventos) {
@@ -311,7 +311,7 @@ function publishModal(evId, type, edit) {
    <div class="row2"><label class="fl">Día<input id="pDate" type="date" value="${esc(l.date)}"></label><label class="fl" id="timeL">Hora<input id="pTime" type="time" value="${esc(l.time)}"></label></div>
    <div class="row2"><label class="fl" id="seatsL">Plazas<input id="pSeats" type="number" min="1" max="20" value="${l.seats}"></label><label class="fl" id="priceL">Precio (${TYPES[l.type].price || '€'})<input id="pPrice" type="number" min="0" max="999" step="0.5" value="${l.price}"></label></div>
    <label class="fl">Detalles<textarea id="pNote" maxlength="400" rows="3" placeholder="Vuelta el domingo, sitio para mochilas, música…">${esc(l.note)}</textarea></label>
-   <p class="note">No pongas tu teléfono: hablaréis por el chat de FestiRuta. Cobra solo el coste (gasolina, peajes, alojamiento), no hagas negocio.</p>
+   <p class="note">No pongas tu teléfono: hablaréis por el chat de Junto. Cobra solo el coste (gasolina, peajes, alojamiento), no hagas negocio.</p>
    <div class="row"><button class="btn ghost" id="mNo">Cancelar</button><button class="btn" id="mOk">${edit ? 'Guardar' : 'Publicar'}</button></div>`);
   let t = l.type;
   const sync = () => { document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t)); $('#fromL').firstChild.textContent = t === 'casa' ? 'Dónde está (zona)' : 'Sales desde (ciudad)'; $('#timeL').hidden = t === 'casa'; $('#priceL').hidden = t === 'grupo'; $('#priceL').firstChild.textContent = `Precio (${TYPES[t].price || '€'})`; $('#seatsL').firstChild.textContent = t === 'grupo' ? 'Cuántos buscáis' : 'Plazas'; };
