@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.1.1",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Voz: si no puedes conectar con alguien (por ejemplo, está con datos móviles), su voz te llega a través de otro amigo de la llamada que sí os oye a los dos. En su tarjeta pone «por puente».",
+      "En cuanto la conexión directa funciona, Velone deja de usar el puente él solo."
+    ]
+  },
+  {
     "version": "5.1.0",
     "fecha": "2026-12-22",
     "cambios": [

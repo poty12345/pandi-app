@@ -902,7 +902,7 @@ const MICOFF = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 const HEAD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg>';
 const HEADOFF = HEAD.replace('</svg>', '<path d="M3 3l18 18"/></svg>');
 const HANG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3.2 0-6.2.8-8.8 2.3-.8.5-1.2 1.4-1 2.3l.4 1.7c.2.8 1 1.3 1.8 1.2l3-.5c.8-.1 1.4-.8 1.4-1.6v-1.7a12 12 0 0 1 6.4 0v1.7c0 .8.6 1.5 1.4 1.6l3 .5c.8.1 1.6-.4 1.8-1.2l.4-1.7c.2-.9-.2-1.8-1-2.3C18.2 9.8 15.2 9 12 9z"/></svg>';
-const V = { stream: null, raw: null, nsNodes: null, ns: ['off', 'normal', 'max'].includes(ls.get('nido.ns')) ? ls.get('nido.ns') : 'max', drag: false, peers: {}, muted: false, deaf: false, vs: null, mic: ls.get('nido.mic') || '', out: ls.get('nido.out') || '', ac: null, an: {}, talk: {}, lvl: 0, devs: { in: [], out: [] }, bye: null, joining: false };
+const V = { stream: null, raw: null, nsNodes: null, ns: ['off', 'normal', 'max'].includes(ls.get('nido.ns')) ? ls.get('nido.ns') : 'max', drag: false, peers: {}, rly: {}, rout: {}, first: {}, tried: {}, muted: false, deaf: false, vs: null, mic: ls.get('nido.mic') || '', out: ls.get('nido.out') || '', ac: null, an: {}, talk: {}, lvl: 0, devs: { in: [], out: [] }, bye: null, joining: false };
 // Volumen de cada amigo (0 a 2 = 0 % a 200 %) y silencio solo para ti
 const uvol = pk => { const r = ls.get('nido.uv.' + pk), v = +r; return r !== null && isFinite(v) ? Math.min(1, Math.max(0, v)) : 1; };
 const umuted = pk => ls.get('nido.um.' + pk) === '1';
@@ -911,8 +911,9 @@ const ubx = pk => { const v = +ls.get('nido.ub.' + pk); return v >= 1 && v <= 4 
 const uboost = pk => ubx(pk) > 1;
 function vPeerGain(pk) { return V.deaf || BLOCK.has(pk) || umuted(pk) ? 0 : uvol(pk) * ubx(pk); }
 function vApplyVol(pk) {
+  const v = vPeerGain(pk), R = V.rly[pk];
+  if (R && R.gain) R.gain.gain.setTargetAtTime(v, R.gain.context.currentTime, .03);
   const P = V.peers[pk]; if (!P) return;
-  const v = vPeerGain(pk);
   if (P.gain) { P.gain.gain.setTargetAtTime(v, P.gain.context.currentTime, .03); P.audio.muted = true; }
   else { P.audio.muted = v === 0; P.audio.volume = Math.min(1, v); }
 }
@@ -1000,7 +1001,9 @@ function vNewPeer(pk, rvs) {
   const P = { pc, audio, rvs, created: Date.now(), sess: null };
   pc.ontrack = e => {
     const st = e.streams[0] || new MediaStream([e.track]);
-    audio.srcObject = st;
+    audio.srcObject = st; P.track = e.track;
+    // Si hago de puente para otros, les paso la pista nueva
+    for (const o of Object.values(V.rout)) if (o.of === pk && o.sender) o.sender.replaceTrack(e.track).catch(() => {});
     try { if (P.src) P.src.disconnect(); } catch (_) {}
     try {
       // El sonido pasa por un control de volumen propio; el elemento <audio> queda mudo (solo «tira» del audio)
@@ -1038,7 +1041,10 @@ async function vOffer(g, pk, rvs) {
 }
 async function vOnSignal(g, pk, d, at) {
   if (!V.stream || !S.inVoice || g.gid !== S.inVoice.sid) return;
-  if (Date.now() / 1000 - at > 60 || typeof d.sdp !== 'string' || d.sdp.length > 60000) return;
+  if (Date.now() / 1000 - at > 60) return;
+  if (d.k && d.k[0] === 'r') return vRelaySignal(g, pk, d);
+  if (typeof d.sdp !== 'string' || d.sdp.length > 60000) return;
+  if (window.__noDirect && window.__noDirect.has(pk)) return; // solo pruebas (?debug): simula una red que no deja conectar
   if (d.k === 'offer') {
     if (d.tvs !== V.vs || !(S.pk > pk)) return;
     g.peers[pk] = { ...(g.peers[pk] || {}), voice: S.inVoice.cid, vs: String(d.vs || ''), at: Date.now() };
@@ -1056,10 +1062,97 @@ async function vOnSignal(g, pk, d, at) {
     try { await P.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp }); } catch (e) { P.failedAt = Date.now(); }
   }
 }
+/* ===== Puente: si no puedo conectar con alguien (p. ej. está con datos móviles), su voz me llega a través
+   de otro amigo de la llamada que sí está conectado con los dos. Sin servidores ni cuentas. ===== */
+const vOK = pk => V.peers[pk]?.pc.connectionState === 'connected';
+function vAudioChain(R, pk, st) {
+  try {
+    const ac = vAC(); R.src = ac.createMediaStreamSource(st); R.gain = ac.createGain();
+    R.lim = ac.createDynamicsCompressor(); R.lim.threshold.value = -3; R.lim.knee.value = 3; R.lim.ratio.value = 20; R.lim.attack.value = .002; R.lim.release.value = .15;
+    R.src.connect(R.gain); R.gain.connect(R.lim); R.lim.connect(ac.destination); R.audio.muted = true;
+  } catch (e) { R.gain = null; }
+  R.stream = st; vApplyVol(pk); if (!R.gain) { R.audio.muted = vPeerGain(pk) === 0; R.audio.volume = Math.min(1, vPeerGain(pk)); }
+  R.audio.play().catch(() => {}); vWatch(pk, st);
+}
+// Yo escucho a «of» a través de otro: cierro ese puente
+function vRelayEnd(of, tell) {
+  const R = V.rly[of]; if (!R) return;
+  try { R.pc && R.pc.close(); } catch (e) {}
+  try { R.audio && (R.audio.srcObject = null); R.src && R.src.disconnect(); R.gain && R.gain.disconnect(); R.lim && R.lim.disconnect(); } catch (e) {}
+  const g = vGroup(); if (tell && g && R.via) vSignal(g, R.via, { k: 'rstop', of, sess: R.sess }).catch(() => {});
+  if (!vOK(of)) vUnwatch(of);
+  V.tried[of] = V.tried[of] || {}; if (R.via && !R.ok) V.tried[of][R.via] = Date.now();
+  delete V.rly[of];
+}
+// Yo hago de puente para «to»: cierro ese reenvío
+function vRoutEnd(id) { const o = V.rout[id]; if (!o) return; try { o.pc.close(); } catch (e) {} delete V.rout[id]; }
+function vRelayTick(g, want) {
+  const now = Date.now();
+  V.tried = V.tried || {};
+  // Puentes que recibo
+  for (const of of Object.keys(V.rly)) {
+    const R = V.rly[of], st = R.pc?.connectionState;
+    if (!want[of] || vOK(of)) vRelayEnd(of, true);
+    else if (!vOK(R.via) || st === 'failed' || st === 'closed' || (!R.ok && now - R.at > 15000)) vRelayEnd(of, true);
+  }
+  for (const of of Object.keys(want)) {
+    if (V.rly[of] || vOK(of) || now - (V.first[of] || now) < 10000) continue;
+    const tried = V.tried[of] || {};
+    const via = Object.keys(V.peers).filter(c => c !== of && want[c] && vOK(c) && !(now - (tried[c] || 0) < 60000)).sort()[0];
+    if (!via) continue;
+    const sess = rid(10);
+    V.rly[of] = { via, sess, at: now, ok: false, audio: null, pc: null };
+    vSignal(g, via, { k: 'rq', of, sess }).catch(() => {});
+  }
+  // Reenvíos que hago yo
+  for (const [id, o] of Object.entries(V.rout)) {
+    const st = o.pc.connectionState;
+    if (!want[o.to] || !want[o.of] || !vOK(o.to) || !vOK(o.of) || st === 'failed' || st === 'closed' || (st !== 'connected' && now - o.at > 20000)) vRoutEnd(id);
+  }
+}
+async function vRelaySignal(g, pk, d) {
+  const of = String(d.of || ''), sess = String(d.sess || '');
+  if (!/^[0-9a-f]{64}$/.test(of) || !sess) return;
+  if (d.k === 'rq') {
+    // Alguien de la llamada no puede conectar con «of» y me pide que le pase su voz
+    const P = V.peers[of];
+    if (of === S.pk || !vOK(pk) || !vOK(of) || !P.track || Object.keys(V.rout).length >= 6) return vSignal(g, pk, { k: 'rno', of, sess });
+    const id = pk + '|' + of; vRoutEnd(id);
+    const pc = new RTCPeerConnection({ iceServers: ICE }), o = { pc, to: pk, of, sess, at: Date.now() };
+    o.sender = pc.addTrack(P.track, new MediaStream([P.track]));
+    V.rout[id] = o;
+    try {
+      await pc.setLocalDescription(await pc.createOffer()); await iceDone(pc);
+      if (V.rout[id] !== o) return;
+      await vSignal(g, pk, { k: 'roffer', of, sess, sdp: pc.localDescription.sdp });
+    } catch (e) { vRoutEnd(id); }
+  } else if (d.k === 'ranswer') {
+    const o = V.rout[pk + '|' + of];
+    if (!o || o.sess !== sess || o.pc.signalingState !== 'have-local-offer' || typeof d.sdp !== 'string' || d.sdp.length > 60000) return;
+    try { await o.pc.setRemoteDescription({ type: 'answer', sdp: d.sdp }); } catch (e) { vRoutEnd(pk + '|' + of); }
+  } else if (d.k === 'rstop') {
+    const o = V.rout[pk + '|' + of]; if (o && o.sess === sess) vRoutEnd(pk + '|' + of);
+  } else if (d.k === 'rno') {
+    const R = V.rly[of]; if (R && R.via === pk && R.sess === sess) vRelayEnd(of, false);
+  } else if (d.k === 'roffer') {
+    const R = V.rly[of];
+    if (!R || R.via !== pk || R.sess !== sess || R.pc || typeof d.sdp !== 'string' || d.sdp.length > 60000) return;
+    const pc = new RTCPeerConnection({ iceServers: ICE }); R.pc = pc; R.audio = new Audio(); R.audio.autoplay = true;
+    pc.ontrack = e => { if (V.rly[of] !== R) return; const st = e.streams[0] || new MediaStream([e.track]); R.audio.srcObject = st; vAudioChain(R, of, st); };
+    pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') R.ok = true; vLive(); };
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: d.sdp });
+      await pc.setLocalDescription(await pc.createAnswer()); await iceDone(pc);
+      if (V.rly[of] !== R) return;
+      await vSignal(g, pk, { k: 'ranswer', of, sess, sdp: pc.localDescription.sdp });
+    } catch (e) { vRelayEnd(of, true); }
+  }
+}
+
 // Mantiene una conexión con cada persona que está en el mismo canal de voz
 function vReconcile() {
   const g = vGroup();
-  if (!g || !V.stream) { for (const pk in V.peers) vDrop(pk); return; }
+  if (!g || !V.stream) { for (const pk in V.peers) vDrop(pk); for (const of in V.rly) vRelayEnd(of, false); for (const id in V.rout) vRoutEnd(id); return; }
   const want = {};
   for (const [pk, p] of livePeers(g)) if (p.voice === S.inVoice.cid && p.vs && !banned(g, pk)) want[pk] = p.vs;
   const now = Date.now();
@@ -1074,6 +1167,10 @@ function vReconcile() {
       else if (st !== 'disconnected') P.discAt = 0;
     } else if (P && ((st === 'failed' || st === 'closed') || (!P.ok && now - P.created > 25000))) vDrop(pk);
   }
+  for (const pk of Object.keys(want)) if (!vOK(pk) && !V.first[pk]) V.first[pk] = now;
+  for (const pk of Object.keys(V.first)) if (!want[pk] || vOK(pk)) delete V.first[pk];
+  vRelayTick(g, want);
+  for (const [of, R] of Object.entries(V.rly)) if (R.stream && !V.an[of]) vWatch(of, R.stream);
 }
 setInterval(() => { if (S.inVoice) vReconcile(); }, 3000);
 
@@ -1097,6 +1194,7 @@ async function joinVoice(cid) {
 }
 function leaveVoice(silent) {
   for (const pk in V.peers) vDrop(pk);
+  for (const of in V.rly) vRelayEnd(of, false); for (const id in V.rout) vRoutEnd(id); V.first = {}; V.tried = {};
   vUnwatch('me');
   if (V.stream) V.stream.getTracks().forEach(t => t.stop());
   if (V.raw) V.raw.getTracks().forEach(t => t.stop());
@@ -1246,7 +1344,7 @@ function vLive() {
     const pk = el.dataset.vpk, key = pk === S.pk ? 'me' : pk;
     el.classList.toggle('talk', !!V.talk[key]);
     const P = V.peers[pk], st = el.querySelector('.vst');
-    if (st) st.textContent = pk === S.pk || !S.inVoice ? '' : !P ? 'esperando…' : P.pc.connectionState === 'connected' ? '' : P.pc.connectionState === 'failed' ? 'sin conexión, reintentando…' : 'conectando…';
+    if (st) st.textContent = pk === S.pk || !S.inVoice ? '' : V.rly[pk]?.ok && !vOK(pk) ? 'por puente' : !P ? 'esperando…' : P.pc.connectionState === 'connected' ? '' : P.pc.connectionState === 'failed' ? 'sin conexión, reintentando…' : 'conectando…';
   });
   const m = $('#vMeter'); if (m) m.style.width = Math.round(V.lvl * 100) + '%';
   const h = $('#vHear'); if (h) h.textContent = V.deaf ? 'Ensordecido: ni oyes ni te oyen' : V.muted ? 'Estás silenciado' : V.lvl > .08 ? 'Se te oye' : 'Habla para probar el micro';
@@ -1325,7 +1423,7 @@ function renderVDock() {
   const d = $('#vdock'), g = vGroup(), c = g?.chans[S.inVoice?.cid];
   if (!c || (S.view === 'voice' && S.vcid === c.id && S.sid === g.gid)) { d.hidden = true; d.innerHTML = ''; return; }
   d.hidden = false;
-  const live = Object.values(V.peers).some(P => P.pc.connectionState === 'connected');
+  const live = Object.values(V.peers).some(P => P.pc.connectionState === 'connected') || Object.values(V.rly).some(R => R.ok);
   d.innerHTML = `<span class="vdlive"></span><button class="vdinfo" data-v="${esc(c.id)}" data-vs="${esc(g.gid)}"><b>${live || !Object.keys(V.peers).length ? 'En llamada' : 'Conectando la llamada…'}</b><span>${esc(c.name)} · ${esc(g.name || '')} · ${(voiceIn()[c.id] || []).length || 1} en la sala</span></button>
    <button class="ico ${V.muted || V.deaf ? 'off' : ''}" id="vdMute" title="Silenciar (${esc(keyText(KEYS.mute))})" aria-label="Silenciar">${V.muted || V.deaf ? MICOFF : MIC}</button>
    <button class="ico ${V.deaf ? 'off' : ''}" id="vdDeaf" title="Ensordecer (${esc(keyText(KEYS.deaf))})" aria-label="Ensordecer">${V.deaf ? HEADOFF : HEAD}</button>
@@ -1337,6 +1435,8 @@ const WEB_URL = 'https://poty12345.github.io/pandi-app/#instalar';
 const LEGAL = location.protocol === 'https:' ? '' : 'https://poty12345.github.io/pandi-app/';
 // La app de Windows pesa más de lo que GitHub deja por archivo: está en trozos y el navegador los une al descargar
 const WIN_INFO = 'descargas/windows.json';
+// Tienda: la app de Windows se compra aquí (pago único). Vacío = descarga gratis desde esta web.
+const STORE = { url: '', price: '2,95 €', name: 'itch.io' };
 const PLAT = (() => { const u = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(u) || (/Macintosh/.test(u) && navigator.maxTouchPoints > 1);
   return NV.setKeys ? 'app' : NV.native ? 'iosapp' : ios ? 'ios' : /Android/.test(u) ? 'android' : /Windows/.test(u) ? 'windows' : 'other'; })();
 const STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } })();
@@ -1366,19 +1466,20 @@ function installModal(focus) {
     windows: `<p>La app completa: voz con atajos que funcionan dentro del juego y Velone IA en tu propio ordenador.</p>
       ${PLAT === 'app' ? `<p class="ok">Ya estás usando Velone para Windows.</p><p class="note">Para instalarla en otro ordenador, abre en él: <b>${esc(WEB_URL)}</b></p>`
         : PLAT === 'ios' || PLAT === 'iosapp' || PLAT === 'android' ? `<p class="note">Ábrelo desde el ordenador: <b>${esc(WEB_URL)}</b></p>`
+        : STORE.url ? `<a class="btn ilink" href="${esc(STORE.url)}" target="_blank" rel="noopener">Comprar Velone para Windows · ${esc(STORE.price)}</a><p class="note">Pago único y seguro en ${esc(STORE.name)} (tarjeta o PayPal). Al pagar, la descarga empieza al momento y te llega también por email. Después Velone se actualiza sola, sin pagar más.</p>`
         : `<button class="btn ilink" id="winDl">Descargar para Windows (unos 110 MB)</button><div class="dlbar" id="dlBar" hidden><i></i></div><p class="note" id="dlTxt"></p>`}
-      <ol><li>Descomprime el zip (clic derecho → <b>Extraer todo</b>).</li><li>Abre <b>Velone.exe</b>.</li><li>Si Windows avisa, pulsa <b>Más información → Ejecutar de todas formas</b>. Sale porque Velone es nueva y gratuita, no porque tenga nada malo.</li></ol>`,
+      <ol><li>Descomprime el zip (clic derecho → <b>Extraer todo</b>).</li><li>Abre <b>Velone.exe</b>.</li><li>Si Windows avisa, pulsa <b>Más información → Ejecutar de todas formas</b>. Sale porque Velone es nueva, no porque tenga nada malo.</li></ol>`,
     ios: here('ios') && (STANDALONE || PLAT === 'iosapp') ? `<p class="ok">Ya tienes Velone instalada en este iPhone.</p>`
       : here('ios') && !IOS_SAFARI ? `<p>En iPhone solo se puede instalar desde <b>Safari</b>. Copia este enlace y ábrelo en Safari:</p><p class="ilinkt">${esc(WEB_URL)}</p><button class="ghost" id="cpUrl">Copiar enlace</button>`
       : `${here('ios') ? '' : `<p>Abre este enlace en <b>Safari</b> en el iPhone: <b>${esc(WEB_URL)}</b></p>`}
-      <ol><li>Pulsa el botón <b>Compartir</b> ${SHARE_ICO} (abajo en el iPhone, arriba en el iPad).</li><li>Baja y pulsa <b>Añadir a pantalla de inicio</b>.</li><li>Pulsa <b>Añadir</b>. Te saldrá el panda en tu pantalla de inicio.</li></ol>`,
+      <ol><li>Pulsa el botón <b>Compartir</b> ${SHARE_ICO} (abajo en el iPhone, arriba en el iPad).</li><li>Baja y pulsa <b>Añadir a pantalla de inicio</b>.</li><li>Pulsa <b>Añadir</b>. Te saldrá el icono de Velone en tu pantalla de inicio.</li></ol>`,
     android: here('android') && STANDALONE ? `<p class="ok">Ya tienes Velone instalada en este móvil.</p>`
       : here('android') && installEv ? `<p>Se instala como una app más, sin pasar por la Play Store.</p><button class="btn" id="doInstall">Instalar Velone</button>`
       : `${here('android') ? '' : `<p>Abre este enlace en <b>Chrome</b> en el móvil: <b>${esc(WEB_URL)}</b></p>`}
       <ol><li>Pulsa el menú <b>⋮</b> de Chrome (arriba a la derecha).</li><li>Pulsa <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.</li><li>Confirma con <b>Instalar</b>.</li></ol>`
   };
   const order = [mine, ...['windows', 'ios', 'android'].filter(k => k !== mine)];
-  modal(`<h2>Instalar Velone</h2><p class="note">Gratis en todos tus dispositivos. Con tu mismo usuario y contraseña verás las mismas pandillas.</p>
+  modal(`<h2>Instalar Velone</h2><p class="note">${STORE.url ? `En el móvil y en la web es gratis. La app de Windows cuesta ${esc(STORE.price)} (pago único).` : 'Gratis en todos tus dispositivos.'} Con tu mismo usuario y contraseña verás las mismas pandillas.</p>
    <div class="itabs">${order.map(k => `<button class="itab ${k === mine ? 'on' : ''}" data-it="${k}">${DEV[k].ico}<span>${DEV[k].name}</span></button>`).join('')}</div>
    <div class="ibody">${body[mine]}</div>
    <div class="row"><button class="ghost" id="cpWeb">Copiar enlace para tus amigos</button><button class="btn" id="mNo">Cerrar</button></div>`);
@@ -1803,7 +1904,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.1.0';
+const APP_VER = '5.1.1';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
@@ -1819,7 +1920,7 @@ async function updatesModal() {
     <ul>${(v.cambios || []).slice(0, 6).map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`).join('');
   modal(`<h2>Actualizaciones</h2>${status}
  ${NV.appVersion && newer ? `<button class="btn" id="updGo2">${NV.updateCheck ? 'Actualizar ahora' : `Descargar la ${esc(last)} para Windows`}</button>` : ''}
- ${!NV.appVersion && !NV.native ? `<button class="btn" id="updWin">Descargar Velone para Windows (${esc(last)})</button>` : ''}
+ ${!NV.appVersion && !NV.native ? `<button class="btn" id="updWin">${STORE.url ? `Comprar Velone para Windows · ${esc(STORE.price)}` : `Descargar Velone para Windows (${esc(last)})`}</button>` : ''}
  ${list ? `<h3 style="margin:16px 0 6px">Novedades recientes</h3><div class="updlist">${list}</div>` : ''}
  <p class="note">Se descarga siempre la última versión: es la que funciona con las de tus amigos y la más segura.</p>
  <div class="row"><button class="ghost" id="updOther">Instalar en otro dispositivo</button><button class="btn" id="mNo">Cerrar</button></div>`);
@@ -1830,12 +1931,13 @@ async function updatesModal() {
 }
 function updateSteps(ver) {
   modal(`<h2>Actualizar Velone a la ${esc(ver)}</h2>
- <p>1. Se abrirá la web de Velone y se descargará <b>Velone-Windows.zip</b>.</p>
+ <p>Esta versión trae cambios por dentro, así que hay que descargarla entera una vez.</p>
+ ${STORE.url ? `<p>1. Abre el email de tu compra de ${esc(STORE.name)} (o tu biblioteca en ${esc(STORE.name)}) y descarga otra vez <b>Velone-Windows.zip</b>. No tienes que volver a pagar.</p>` : `<p>1. Se abrirá la web de Velone y se descargará <b>Velone-Windows.zip</b>.</p>`}
  <p>2. Cierra Velone y descomprime el zip <b>encima de la carpeta donde lo tenías</b> (o en una nueva).</p>
  <p>3. Abre <b>Velone.exe</b>. Tu cuenta, tus pandillas y Velone IA siguen ahí.</p>
- <div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn" id="mOk">Ir a descargar</button></div>`);
+ <div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn" id="mOk">${STORE.url ? `Ir a ${esc(STORE.name)}` : 'Ir a descargar'}</button></div>`);
   $('#mNo').onclick = closeModal;
-  $('#mOk').onclick = () => { closeModal(); location.href = 'https://poty12345.github.io/pandi-app/?descargar=windows#instalar'; };
+  $('#mOk').onclick = () => { closeModal(); location.href = STORE.url || 'https://poty12345.github.io/pandi-app/?descargar=windows#instalar'; };
 }
 /* ================= Aviso de versión nueva (Windows) ================= */
 const newerVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
