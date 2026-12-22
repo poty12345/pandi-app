@@ -1813,7 +1813,7 @@ async function aiReady() {
     modal(`<div class="aihello" style="text-align:center"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span></div><h2>Activar Velone IA en este ${DEVICE}</h2>
  <p>Velone IA funciona <b>dentro de tu ${DEVICE}</b>: sin cuentas, sin límites y sin mandar tus preguntas a ninguna web.</p>
  <p>La primera vez hay que descargarla: <b>unos ${st.sizeMB} MB</b>, una sola vez${DEVICE === 'móvil' ? ' (mejor con wifi)' : ''}. Después responde aunque no tengas internet.</p>
- <p class="note">Mientras responde usa algo más de memoria; al minuto y medio sin usarla se libera sola.</p>
+ <p class="note">Mientras responde usa algo más de memoria; al minuto sin usarla se libera sola.</p>
  <div class="row"><button class="ghost" id="mNo">Ahora no</button><button class="btn" id="mOk">Descargar y preguntar</button></div>`);
     $('#mNo').onclick = () => { closeModal(); res(false); };
     $('#mOk').onclick = () => { closeModal(); res(true); };
@@ -2141,7 +2141,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.2.2';
+const APP_VER = '5.2.3';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);

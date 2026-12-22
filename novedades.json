@@ -1,5 +1,14 @@
 [
   {
+    "version": "5.2.3",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Velone IA gasta menos memoria mientras responde (unos 140 MB menos) sin responder peor.",
+      "La IA se libera de la memoria al minuto sin usarla (antes, al minuto y medio).",
+      "Los atajos de silenciar y ensordecer gastan menos CPU."
+    ]
+  },
+  {
     "version": "5.2.2",
     "fecha": "2026-12-22",
     "cambios": [
