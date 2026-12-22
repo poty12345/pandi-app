@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Pandi · YouTube</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}iframe{border:0;width:100%;height:100%;display:block}</style></head>
+<body><iframe id="p" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen title="YouTube"></iframe>
+<script>
+// Reproductor de YouTube de DJ Pandi: hace de puente entre la app y el vídeo
+var q = new URLSearchParams(location.search), v = (q.get('v') || '').replace(/[^\w-]/g, '').slice(0, 11), s = Math.max(0, parseInt(q.get('t'), 10) || 0);
+var f = document.getElementById('p'), ready = false, Y = 'https://www.youtube.com';
+f.src = Y + '/embed/' + v + '?enablejsapi=1&autoplay=1&playsinline=1&rel=0&start=' + s + '&origin=' + encodeURIComponent(location.origin);
+function send(o) { if (f.contentWindow) f.contentWindow.postMessage(JSON.stringify(o), Y); }
+f.onload = function () { var n = 0, k = setInterval(function () { if (ready || ++n > 80) return clearInterval(k); send({ event: 'listening', id: 1, channel: 'widget' }); }, 250); };
+addEventListener('message', function (e) {
+  if (e.source === f.contentWindow) { var d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; } ready = true; parent.postMessage({ pandi: 'yt', d: d }, '*'); return; }
+  if (e.source === parent && e.data && e.data.pandi === 'cmd') send({ event: 'command', func: String(e.data.func), args: e.data.args || [], id: 1, channel: 'widget' });
+});
+</script></body></html>

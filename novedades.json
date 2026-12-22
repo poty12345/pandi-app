@@ -1,0 +1,22 @@
+[
+  { "version": "4.4.0", "fecha": "2026-12-22", "cambios": [
+    "Quitar ruido de fondo en las llamadas: modo máximo con IA (teclado, ventilador, calle…), normal o desactivado.",
+    "Volumen de cada amigo hasta el 200 %, también en iPhone, y botón para silenciarle solo para ti.",
+    "La barra de volumen ya no se reinicia mientras la mueves.",
+    "Nuevo apartado «Buscar actualizaciones» en el menú de la pandilla, con las novedades de cada versión." ] },
+  { "version": "4.3.2", "fecha": "2026-12-22", "cambios": [
+    "Tu versión de Pandi aparece en el perfil, con un botón para buscar actualizaciones." ] },
+  { "version": "4.3.1", "fecha": "2026-12-21", "cambios": [
+    "Pandi IA ya no cierra la app en el iPhone: modo ligero y aviso si no cabe en la memoria.",
+    "Modo seguro de la IA en Windows si se cerró la última vez." ] },
+  { "version": "4.3.0", "fecha": "2026-12-21", "cambios": [
+    "DJ Pandi pasa a ser un bot: /play, /pause, /resume, /skip, /stop, /queue, /volume y /help en cualquier canal.",
+    "La música suena en la sala de voz para todos los que estén dentro." ] },
+  { "version": "4.2.0", "fecha": "2026-12-21", "cambios": [
+    "Música desde enlaces de YouTube, sincronizada para todos.",
+    "Pandi IA también en el móvil y en la web, sin depender de un ordenador.",
+    "Aviso de versión nueva en Windows y parche de memoria (menos RAM)." ] },
+  { "version": "4.1.0", "fecha": "2026-12-21", "cambios": [
+    "Denunciar, bloquear y expulsar; filtro de palabras ofensivas; borrar tu cuenta.",
+    "Preparada la app nativa para iPhone." ] }
+]

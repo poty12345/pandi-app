@@ -1,0 +1,36 @@
+{
+  "appId": "io.github.poty12345.pandi",
+  "appName": "Pandi",
+  "webDir": "www",
+  "backgroundColor": "#0d1017",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0d1017",
+    "scheme": "Pandi",
+    "limitsNavigationsToAppBoundDomains": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1500,
+      "launchAutoHide": false,
+      "backgroundColor": "#0d1017",
+      "showSpinner": false
+    },
+    "Keyboard": {
+      "resize": "body",
+      "style": "DARK"
+    },
+    "LocalNotifications": {
+      "iconColor": "#ff6f61"
+    }
+  },
+  "server": {
+    "allowNavigation": [
+      "poty12345.github.io",
+      "www.youtube.com",
+      "*.youtube.com",
+      "*.googlevideo.com",
+      "*.ytimg.com"
+    ]
+  }
+}
