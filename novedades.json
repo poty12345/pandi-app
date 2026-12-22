@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.2.5",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Arreglado: en plena llamada podías dejar de oír a los demás. Si el sonido se para, ahora vuelve solo en unos segundos.",
+      "Si se desconectan tus cascos en una llamada, el sonido pasa al altavoz en vez de quedarse mudo."
+    ]
+  },
+  {
     "version": "5.2.4",
     "fecha": "2026-12-22",
     "cambios": [

@@ -1012,7 +1012,7 @@ async function pushPresence(typing = false, only) {
     Pool.publish(ev);
   }
 }
-const presBeat = () => { if (Date.now() - presAt > (S.inVoice ? 15000 : 25000)) pushPresence(S.typing); };
+const presBeat = () => { vWake(); if (Date.now() - presAt > (S.inVoice ? 15000 : 25000)) pushPresence(S.typing); };
 // En segundo plano el navegador frena los relojes de la página (a uno por minuto); el de un «worker» no, y así la llamada no se corta
 try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 5000)'], { type: 'text/javascript' }))); w.onmessage = presBeat; }
 catch (e) { setInterval(presBeat, 5000); }
@@ -1192,7 +1192,10 @@ async function vDevices() {
     V.devs.out = d.filter(x => x.kind === 'audiooutput' && x.deviceId !== 'communications');
   } catch (e) {}
 }
-if (navigator.mediaDevices) navigator.mediaDevices.ondevicechange = () => vDevices().then(() => { vSig = ''; if (S.view === 'voice') renderVoice(); });
+if (navigator.mediaDevices) navigator.mediaDevices.ondevicechange = () => vDevices().then(() => {
+  // Si se desconectan los cascos que tenías elegidos, el sonido pasa al altavoz en vez de quedarse mudo
+  if (V.out && !V.devs.out.some(d => d.deviceId === V.out)) { vSetOut(''); if (S.inVoice) toast('Se han desconectado tus cascos: ahora suena por el altavoz.'); }
+  vWake(); vSig = ''; if (S.view === 'voice') renderVoice(); });
 
 function vGroup() { return S.inVoice ? S.G[S.inVoice.sid] : null; }
 async function vSignal(g, to, obj) {
@@ -1390,7 +1393,9 @@ function vReconcile() {
   vRelayTick(g, want);
   for (const [of, R] of Object.entries(V.rly)) if (R.stream && !V.an[of]) vWatch(of, R.stream);
 }
-setInterval(() => { if (S.inVoice) { if (V.ac && V.ac.state === 'suspended') V.ac.resume().catch(() => {}); vReconcile(); if (Date.now() > TURN.exp) vTurnLoad(); } }, 3000);
+// Si el motor de audio se para en plena llamada (otro programa, cambio de cascos, una llamada en el móvil…), se vuelve a poner en marcha
+function vWake() { if (S.inVoice && V.ac && V.ac.state !== 'running' && V.ac.state !== 'closed') V.ac.resume().catch(() => {}); }
+setInterval(() => { if (S.inVoice) { vWake(); vReconcile(); if (Date.now() > TURN.exp) vTurnLoad(); } }, 3000);
 
 async function joinVoice(cid) {
   const g = G(), c = g?.chans[cid || S.vcid]; if (!c || V.joining) return;
@@ -2146,7 +2151,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.2.4';
+const APP_VER = '5.2.5';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
