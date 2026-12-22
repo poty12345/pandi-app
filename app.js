@@ -897,6 +897,27 @@ document.addEventListener('click', async e => {
 
 /* ================= Voz (directa entre amigos, sin webs externas) ================= */
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }, { urls: 'stun:stun.cloudflare.com:3478' }];
+/* Servidor puente (TURN) de Cloudflare: solo se usa cuando dos personas no pueden conectarse directamente
+   (p. ej. datos móviles). Las claves las da nuestro Worker de Cloudflare; aquí no hay ninguna clave guardada. */
+const TURN_URL = '';
+const TURN = { list: null, exp: 0, req: null };
+// Servidor puente público y gratuito (Open Relay de Metered), sin cuenta. Puede ir lento o dejar de funcionar;
+// si no responde, la llamada sigue como siempre. La voz va cifrada: el puente no puede oír lo que decís.
+const TURN_PUBLIC = [{ urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:80?transport=tcp', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
+function vTurnLoad() {
+  const url = window.__turnUrl || TURN_URL;
+  if (!url || (TURN.list && Date.now() < TURN.exp) || TURN.req) return TURN.req || Promise.resolve();
+  return TURN.req = (async () => {
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 4000);
+      const j = await (await fetch(url, { cache: 'no-store', signal: ctl.signal })).json(); clearTimeout(t);
+      let l = j.iceServers; if (l && !Array.isArray(l)) l = [l];
+      l = (l || []).filter(x => x && x.urls && x.username && x.credential);
+      if (l.length) { TURN.list = l; TURN.exp = Date.now() + 6 * 3600 * 1000; }
+    } catch (e) {} finally { TURN.req = null; }
+  })();
+}
+const iceCfg = () => ({ iceServers: TURN.list && Date.now() < TURN.exp + 12 * 3600 * 1000 ? ICE.concat(TURN.list) : window.__noPublicTurn ? ICE : ICE.concat(TURN_PUBLIC), ...(window.__forceRelay ? { iceTransportPolicy: 'relay' } : {}) });
 const MIC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const MICOFF = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M3 3l18 18"/></svg>';
 const HEAD = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg>';
@@ -995,7 +1016,7 @@ function iceDone(pc) {
 }
 function vNewPeer(pk, rvs) {
   vDrop(pk);
-  const pc = new RTCPeerConnection({ iceServers: ICE });
+  const pc = new RTCPeerConnection(iceCfg());
   V.stream.getTracks().forEach(t => pc.addTrack(t, V.stream));
   const audio = new Audio(); audio.autoplay = true;
   const P = { pc, audio, rvs, created: Date.now(), sess: null };
@@ -1118,7 +1139,7 @@ async function vRelaySignal(g, pk, d) {
     const P = V.peers[of];
     if (of === S.pk || !vOK(pk) || !vOK(of) || !P.track || Object.keys(V.rout).length >= 6) return vSignal(g, pk, { k: 'rno', of, sess });
     const id = pk + '|' + of; vRoutEnd(id);
-    const pc = new RTCPeerConnection({ iceServers: ICE }), o = { pc, to: pk, of, sess, at: Date.now() };
+    const pc = new RTCPeerConnection(iceCfg()), o = { pc, to: pk, of, sess, at: Date.now() };
     o.sender = pc.addTrack(P.track, new MediaStream([P.track]));
     V.rout[id] = o;
     try {
@@ -1137,7 +1158,7 @@ async function vRelaySignal(g, pk, d) {
   } else if (d.k === 'roffer') {
     const R = V.rly[of];
     if (!R || R.via !== pk || R.sess !== sess || R.pc || typeof d.sdp !== 'string' || d.sdp.length > 60000) return;
-    const pc = new RTCPeerConnection({ iceServers: ICE }); R.pc = pc; R.audio = new Audio(); R.audio.autoplay = true;
+    const pc = new RTCPeerConnection(iceCfg()); R.pc = pc; R.audio = new Audio(); R.audio.autoplay = true;
     pc.ontrack = e => { if (V.rly[of] !== R) return; const st = e.streams[0] || new MediaStream([e.track]); R.audio.srcObject = st; vAudioChain(R, of, st); };
     pc.onconnectionstatechange = () => { if (pc.connectionState === 'connected') R.ok = true; vLive(); };
     try {
@@ -1172,16 +1193,17 @@ function vReconcile() {
   vRelayTick(g, want);
   for (const [of, R] of Object.entries(V.rly)) if (R.stream && !V.an[of]) vWatch(of, R.stream);
 }
-setInterval(() => { if (S.inVoice) vReconcile(); }, 3000);
+setInterval(() => { if (S.inVoice) { vReconcile(); if (Date.now() > TURN.exp) vTurnLoad(); } }, 3000);
 
 async function joinVoice(cid) {
   const g = G(), c = g?.chans[cid || S.vcid]; if (!c || V.joining) return;
   if (S.inVoice) leaveVoice(true);
   if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) return toast('Este equipo no puede hacer llamadas.');
-  V.joining = true; vSig = ''; renderVoice();
+  V.joining = true; vSig = ''; renderVoice(); const turnP = vTurnLoad();
   try { V.raw = await vGetMic(); V.stream = await vProcess(V.raw); }
   catch (e) { V.joining = false; vSig = ''; renderAll(); modal(`<h2>No se oye tu micrófono</h2><p>${esc(vMicError(e))}</p><div class="row"><button class="btn" id="mNo">Vale</button></div>`); $('#mNo').onclick = closeModal; return; }
   V.joining = false;
+  await Promise.race([turnP, new Promise(r => setTimeout(r, 2500))]);
   await vDevices();
   vAC(); vWatch('me', V.stream);
   V.vs = rid(10); V.muted = false; V.deaf = false; vApplyMute();
@@ -1904,7 +1926,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.1.1';
+const APP_VER = '5.1.2';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);

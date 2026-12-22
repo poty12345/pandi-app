@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.1.2",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Voz: si dos personas no pueden conectarse directamente (por ejemplo, con datos móviles), la voz pasa por un servidor puente gratuito. Funciona también cuando solo estáis dos.",
+      "La voz sigue cifrada: el servidor puente no puede oír lo que decís."
+    ]
+  },
+  {
     "version": "5.1.1",
     "fecha": "2026-12-22",
     "cambios": [
