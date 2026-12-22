@@ -1126,13 +1126,8 @@ function vApplyVol(pk) {
   else { P.audio.muted = v === 0; P.audio.volume = Math.min(1, v); }
 }
 
-// El motor de audio se duerme fuera de las llamadas (si no, gasta CPU sin hacer nada)
-let acNap = 0;
-const acBusy = () => S.inVoice || V.joining || V.stream || V.raw;
-function acIdle() { clearTimeout(acNap); acNap = setTimeout(() => { if (!acBusy() && V.ac && V.ac.state === 'running') V.ac.suspend().catch(() => {}); }, 4000); }
 function vAC() {
-  if (!acBusy()) acIdle();
-  if (!V.ac) { const C = window.AudioContext || window.webkitAudioContext; try { V.ac = new C({ sampleRate: 48000, latencyHint: 'interactive' }); } catch (e) { V.ac = new C(); } if (V.out && V.ac.setSinkId) V.ac.setSinkId(V.out).catch(() => {}); }
+  if (!V.ac) { const C = window.AudioContext || window.webkitAudioContext; try { V.ac = new C({ sampleRate: 48000, latencyHint: 'interactive' }); } catch (e) { V.ac = new C(); } if (V.out && V.ac.setSinkId) V.ac.setSinkId(V.out).catch(() => {}); V.ac.onstatechange = () => setTimeout(vWake, 200); }
   if (V.ac.state === 'suspended') V.ac.resume(); return V.ac;
 }
 function vWatch(key, stream) {
@@ -1424,7 +1419,7 @@ function leaveVoice(silent) {
   if (V.raw) V.raw.getTracks().forEach(t => t.stop());
   vNSStop(); V.raw = null;
   const g = vGroup();
-  V.stream = null; V.vs = null; S.inVoice = null; V.bye = null; saveRejoin(); acIdle();
+  V.stream = null; V.vs = null; S.inVoice = null; V.bye = null; saveRejoin();
   NV.setInCall && NV.setInCall(false);
   if (g) pushPresence(false, g);
   if (!silent) { sfx('leave'); NV.haptic && NV.haptic('medium'); vSig = ''; renderAll(); }
@@ -2151,7 +2146,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.2.5';
+const APP_VER = '5.2.6';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
