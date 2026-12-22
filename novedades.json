@@ -1,5 +1,14 @@
 [
   {
+    "version": "4.6.0",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Atajos para silenciarte y ensordecerte con cualquier tecla: letras, números, F1–F24, teclado numérico o teclas de música.",
+      "Windows: al cerrar la ventana, Pandi sigue abierto junto al reloj; sigues en la llamada y te llegan avisos de mensajes.",
+      "Desde el icono junto al reloj: silenciarte, ensordecerte, salir de la llamada o cerrar Pandi del todo."
+    ]
+  },
+  {
     "version": "4.5.0",
     "fecha": "2026-12-22",
     "cambios": [

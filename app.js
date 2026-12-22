@@ -352,7 +352,7 @@ function handleGroupEvent(g, ev, d) {
       if (ask && ask === S.pk && pk !== S.pk) aiHelp(g, cid, ev.id, ms);
       if (d.ytq === S.pk && pk !== S.pk && typeof d.vc === 'string') ytHelp(g, cid, ev.id, pk, txt(d.text, 300), txt(d.vc, 24), ms);
       if (d.bot === 'dj' && YTQ.wait && YTQ.wait.cid === cid && ms >= YTQ.wait.at - 2000) YTQ.wait = null;
-      if (NV.notify && pk !== S.pk && document.hidden && Date.now() - ms < 60000 && !BLOCK.has(pk) && !banned(g, pk) && g.loaded) {
+      if (NV.notify && pk !== S.pk && (document.hidden || (NV.setKeys && !document.hasFocus())) && Date.now() - ms < 60000 && !BLOCK.has(pk) && !banned(g, pk) && g.loaded) {
         const who = d.ai === true ? 'Pandi IA' : d.bot === 'dj' ? 'DJ Pandi' : nameOf(pk);
         NV.notify({ title: `${who} · ${g.name || 'Pandi'}`, body: clean(txt(d.text, 2000)).slice(0, 140), extra: { gid: g.gid, cid } });
       }
@@ -633,9 +633,11 @@ function profileModal() {
  <label class="chk"><input type="checkbox" id="filterIn" ${filterOn() ? 'checked' : ''}> Ocultar palabras ofensivas en los mensajes</label>
  <div class="row"><button class="ghost" id="logout">Cerrar sesión</button></div>
  <p class="note legal"><a href="${LEGAL}condiciones.html" target="_blank" rel="noopener">Condiciones de uso</a> · <a href="${LEGAL}privacidad.html" target="_blank" rel="noopener">Privacidad</a> · <button class="linkbtn danger" id="delAcc">Borrar mi cuenta</button></p>
+ ${NV.keepInBackground ? `<label class="chk"><input type="checkbox" id="bgIn" ${bgOn() ? 'checked' : ''}> Al cerrar la ventana, Pandi sigue abierto junto al reloj (llamadas y avisos)</label>` : ''}
  ${NV.appVersion ? `<p class="note legal" id="verLine">Pandi para Windows · <button class="linkbtn" id="updChk">Buscar actualizaciones</button></p>` : ''}`);
   if (NV.appVersion) { NV.appVersion().then(v => { const l = $('#verLine'); if (l) l.firstChild.textContent = `Pandi ${v} para Windows · `; });
     $('#updChk').onclick = () => updatesModal(); }
+  if ($('#bgIn')) $('#bgIn').onchange = e => { ls.set('nido.bg', e.target.checked ? '1' : '0'); NV.keepInBackground(e.target.checked); toast(e.target.checked ? 'Al cerrar la ventana, Pandi seguirá en segundo plano' : 'Al cerrar la ventana, Pandi se cerrará del todo'); };
     const keep = () => { p.name = $('#nameIn').value; p.bio = $('#bioIn').value; };
     let target = '';
     const pick = async t => {
@@ -1089,6 +1091,7 @@ function leaveVoice(silent) {
 }
 function vApplyMute() {
   const on = !V.muted && !V.deaf;
+  if (NV.voiceState) NV.voiceState({ muted: V.muted, deaf: V.deaf });
   for (const st of [V.stream, V.raw]) if (st) st.getAudioTracks().forEach(t => { t.enabled = on; });
   for (const pk of Object.keys(V.peers)) vApplyVol(pk);
 }
@@ -1103,17 +1106,26 @@ function toggleDeaf() {
 }
 if (NV.onToggleMute) NV.onToggleMute(toggleMute);
 if (NV.onToggleDeaf) NV.onToggleDeaf(toggleDeaf);
+if (NV.onLeaveCall) NV.onLeaveCall(() => { if (S.inVoice) leaveVoice(); });
+// Windows: al cerrar la ventana, Pandi sigue en segundo plano (se puede desactivar en tu perfil)
+const bgOn = () => ls.get('nido.bg') !== '0';
+if (NV.keepInBackground) NV.keepInBackground(bgOn());
 
 /* ===== Atajos de teclado para silenciar y ensordecer (personalizables) ===== */
 const KEYS_DEF = { mute: 'CommandOrControl+Shift+M', deaf: 'CommandOrControl+Shift+D' };
 let KEYS = (() => { try { const k = JSON.parse(ls.get('nido.keys') || 'null'); if (k && typeof k === 'object') return { mute: typeof k.mute === 'string' ? k.mute : KEYS_DEF.mute, deaf: typeof k.deaf === 'string' ? k.deaf : KEYS_DEF.deaf }; } catch (e) {} return { ...KEYS_DEF }; })();
-const keyText = a => a ? a.split('+').map(x => ({ CommandOrControl: 'Ctrl', Shift: 'Mayús', Alt: 'Alt', Space: 'Espacio', Up: '↑', Down: '↓', Left: '←', Right: '→' }[x] || x.replace(/^num(\d)$/, 'Num $1'))).join(' + ') : 'Sin atajo';
-const FREE_KEYS = /^(F\d{1,2}|num\d|Insert|Home|End|PageUp|PageDown|Pause|Scrolllock)$/;
+const keyText = a => a ? a.split('+').map(x => ({ CommandOrControl: 'Ctrl', Shift: 'Mayús', Alt: 'Alt', Space: 'Espacio', Up: '↑', Down: '↓', Left: '←', Right: '→', Delete: 'Supr', Insert: 'Insert', Home: 'Inicio', End: 'Fin', PageUp: 'RePág', PageDown: 'AvPág', Pause: 'Pausa', Scrolllock: 'Bloq Despl', Numlock: 'Bloq Num', PrintScreen: 'Impr Pant',
+  numadd: 'Num +', numsub: 'Num −', nummult: 'Num ×', numdiv: 'Num ÷', numdec: 'Num ,', VolumeMute: 'Tecla de silencio', VolumeUp: 'Subir volumen', VolumeDown: 'Bajar volumen', MediaPlayPause: 'Play/Pausa', MediaNextTrack: 'Siguiente', MediaPreviousTrack: 'Anterior', MediaStop: 'Stop' }[x] || x.replace(/^num(\d)$/, 'Num $1'))).join(' + ') : 'Sin atajo';
+const FREE_KEYS = /^(F\d{1,2}|num\w+|Insert|Delete|Home|End|PageUp|PageDown|Pause|Scrolllock|Numlock|PrintScreen|Volume\w+|Media\w+)$/;
+const TYPING_KEY = a => a.split('+').length === 1 && !FREE_KEYS.test(a);   // letra, número, espacio o flecha sola
 function accelOf(e) {
   const c = e.code || ''; let k = '';
   if (/^Key[A-Z]$/.test(c)) k = c.slice(3); else if (/^Digit\d$/.test(c)) k = c.slice(5); else if (/^F\d{1,2}$/.test(c)) k = c;
   else if (/^Numpad\d$/.test(c)) k = 'num' + c.slice(6);
-  else k = { Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Insert: 'Insert', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Pause: 'Pause', ScrollLock: 'Scrolllock' }[c] || '';
+  else k = { Space: 'Space', ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Insert: 'Insert', Delete: 'Delete', Home: 'Home', End: 'End', PageUp: 'PageUp', PageDown: 'PageDown', Pause: 'Pause', ScrollLock: 'Scrolllock', NumLock: 'Numlock', PrintScreen: 'PrintScreen',
+    NumpadAdd: 'numadd', NumpadSubtract: 'numsub', NumpadMultiply: 'nummult', NumpadDivide: 'numdiv', NumpadDecimal: 'numdec',
+    AudioVolumeMute: 'VolumeMute', AudioVolumeUp: 'VolumeUp', AudioVolumeDown: 'VolumeDown', VolumeMute: 'VolumeMute', VolumeUp: 'VolumeUp', VolumeDown: 'VolumeDown',
+    MediaPlayPause: 'MediaPlayPause', MediaTrackNext: 'MediaNextTrack', MediaTrackPrevious: 'MediaPreviousTrack', MediaStop: 'MediaStop' }[c] || '';
   if (!k) return '';
   return [e.ctrlKey || e.metaKey ? 'CommandOrControl' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', k].filter(Boolean).join('+');
 }
@@ -1134,8 +1146,8 @@ function keyModal(which) {
   const name = which === 'mute' ? 'silenciar tu micro' : 'ensordecer (no oír ni hablar)';
   modal(`<h2>Atajo para ${name}</h2><p>Pulsa ahora la tecla o la combinación que quieras.</p>
  <div class="keycap" id="kcShow">${esc(keyText(KEYS[which]))}</div>
- <p class="note">Ejemplos: F8, Ctrl + Mayús + M, Alt + Num 1. ${NV.setKeys ? 'Funciona aunque estés dentro del juego.' : 'En la versión web funciona con Pandi abierto delante.'}</p>
- <div class="err" id="mErr"></div>
+ <p class="note">Vale cualquier tecla: una letra, un número, F1–F24, las del teclado numérico, las de música o volumen… o una combinación con Ctrl, Alt o Mayús. ${NV.setKeys ? 'Funciona aunque estés dentro del juego o con la ventana de Pandi cerrada.' : 'En la versión web funciona con Pandi abierto delante.'}</p>
+ <div class="err" id="mErr"></div><p class="note warnk" id="kcWarn"></p>
  <div class="row"><button class="ghost" id="kcNone">Quitar atajo</button><button class="ghost" id="kcDef">Volver al de siempre</button></div>
  <div class="row"><button class="btn" id="mNo">Listo</button></div>`);
   modal.closable = false;
@@ -1145,15 +1157,14 @@ function keyModal(which) {
     const next = { ...KEYS, [which]: a }, r = await applyKeys(next);
     if (a && r && r[which] === false) { $('#mErr').textContent = 'Ese atajo ya lo está usando otro programa. Prueba con otro.'; await applyKeys(KEYS); return; }
     KEYS = next; ls.set('nido.keys', JSON.stringify(KEYS)); $('#mErr').textContent = ''; $('#kcShow').textContent = keyText(a); $('#kcShow').classList.add('ok'); vSig = ''; renderAll();
+    $('#kcWarn').textContent = a && TYPING_KEY(a) ? (NV.setKeys ? `Ojo: mientras estés en una llamada, la tecla ${keyText(a)} solo servirá para esto y no escribirá ni en el juego ni en otros programas. Si la necesitas, mejor una tecla F, una del teclado numérico o una combinación.` : `Mientras escribes en el chat, la tecla ${keyText(a)} escribe normal; fuera del chat, silencia.`) : '';
   };
   keyCap = e => {
     if (e.key === 'Escape') return; // Esc cierra
-    if (['Control', 'Shift', 'Alt', 'Meta', 'Tab', 'Enter'].includes(e.key)) return;
+    if (['Control', 'Shift', 'Alt', 'Meta', 'Tab', 'Enter', 'AltGraph', 'CapsLock'].includes(e.key)) return;
     e.preventDefault(); e.stopPropagation();
     const a = accelOf(e);
-    if (!a) { $('#mErr').textContent = 'Esa tecla no se puede usar. Prueba con otra.'; return; }
-    const bare = a.split('+').length === 1;
-    if (bare && !FREE_KEYS.test(a)) { $('#mErr').textContent = 'Para que no salte mientras escribes, usa una combinación con Ctrl, Alt o Mayús, o una tecla F (F1–F12).'; return; }
+    if (!a) { $('#mErr').textContent = 'Esa tecla no se puede usar (Windows no deja vigilar las de símbolos como ñ, º o ´). Prueba con otra.'; return; }
     save(a);
   };
   document.addEventListener('keydown', keyCap, true);
@@ -1767,10 +1778,10 @@ function cmdPop() {
 // Al minimizar: libera la lista interna de eventos ya vistos (no cambia nada de lo que ves)
 window.__nidoTrim = () => {
   for (const set of Object.values(Pool.seenBy)) set.clear();
-  msgSig = ''; djSig = '';
+  msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '4.5.0';
+const APP_VER = '4.6.0';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);

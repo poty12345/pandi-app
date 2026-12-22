@@ -1,10 +1,10 @@
 {
- "version": "4.5.0",
- "size": 115150921,
+ "version": "4.6.0",
+ "size": 115153121,
  "parts": [
   "Pandi-Windows-0.part",
   "Pandi-Windows-1.part",
   "Pandi-Windows-2.part"
  ],
- "sha256": "55791e735731a2e27931f1430592612565b16de8e372357d6a6a88b89036313f"
+ "sha256": "7f42a60abb582c59a257194bc1897a1da5134c03c33e876b4684f1719f601118"
 }
