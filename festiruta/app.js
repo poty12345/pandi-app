@@ -81,14 +81,21 @@ const slug = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u03
 const rid = () => hex(crypto.getRandomValues(new Uint8Array(8)));
 const TYPES = { coche: { name: 'Coche', verb: 'plazas en coche', price: '€/plaza' }, casa: { name: 'Dormir', verb: 'sitio para dormir', price: '€/noche' }, grupo: { name: 'Ir juntos', verb: 'gente para ir', price: '' } };
 
-// Festivales conocidos (las fechas las pone cada anuncio: cambian cada año)
-const FEST = [
-  ['Mad Cool', 'Madrid'], ['Primavera Sound', 'Barcelona'], ['Sónar', 'Barcelona'], ['BBK Live', 'Bilbao'],
-  ['Arenal Sound', 'Burriana (Castellón)'], ['FIB', 'Benicàssim (Castellón)'], ['Medusa Festival', 'Cullera (Valencia)'],
-  ['Viña Rock', 'Villarrobledo (Albacete)'], ['Resurrection Fest', 'Viveiro (Lugo)'], ['Low Festival', 'Benidorm (Alicante)'],
-  ['Rototom Sunsplash', 'Benicàssim (Castellón)'], ['Cala Mijas', 'Mijas (Málaga)'], ['O Son do Camiño', 'Santiago de Compostela']
-];
-for (const [name, city] of FEST) S.events[slug(name)] = { id: slug(name), name, city, fixed: true };
+// Lista de eventos: viene dentro de la app (eventos.js) y se actualiza sola desde la web al abrirla
+const CATS = { festival: 'Festivales', concierto: 'Conciertos', futbol: 'Fútbol', baloncesto: 'Baloncesto', motor: 'Motor', tenis: 'Tenis', fiesta: 'Fiestas' };
+const EVENTS_URL = location.protocol === 'https:' ? 'eventos.json' : 'https://poty12345.github.io/pandi-app/festiruta/eventos.json';
+function takeEvents(d) {
+  if (!d || !Array.isArray(d.eventos)) return false;
+  for (const e of d.eventos) {
+    if (!e || typeof e.id !== 'string' || !e.name) continue;
+    const id = slug(e.id); if (!id) continue;
+    S.events[id] = { id, name: String(e.name).slice(0, 60), city: String(e.city || '').slice(0, 60), place: String(e.place || '').slice(0, 60), cat: CATS[e.cat] ? e.cat : 'festival', fixed: true };
+  }
+  return true;
+}
+takeEvents(window.FR_EVENTS);
+try { takeEvents(JSON.parse(ls.get('fr.events') || 'null')); } catch (e) {}
+fetch(EVENTS_URL, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(d => { if (takeEvents(d)) { ls.set('fr.events', JSON.stringify(d)); if (curView === 'home') schedRender(); } }).catch(() => {});
 
 /* ================= Interfaz básica ================= */
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), 3200); }
@@ -236,15 +243,17 @@ function route() {
 }
 addEventListener('hashchange', () => { scrollTo(0, 0); route(); });
 
-let homeQ = '';
+let homeQ = '', homeCat = '';
 function viewHome() {
-  const q = slug(homeQ).replace(/-/g, ' '), evs = Object.values(S.events).filter(e => !q || slug(e.name + ' ' + e.city).replace(/-/g, ' ').includes(q)).sort((a, b) => (b.fixed ? 1 : 0) - (a.fixed ? 1 : 0) || a.name.localeCompare(b.name));
+  const q = slug(homeQ).replace(/-/g, ' '), evs = Object.values(S.events).filter(e => (!homeCat || (e.cat || 'otros') === homeCat) && (!q || slug(e.name + ' ' + e.city + ' ' + (e.place || '')).replace(/-/g, ' ').includes(q))).sort((a, b) => (b.fixed ? 1 : 0) - (a.fixed ? 1 : 0) || a.name.localeCompare(b.name));
   $('#view').innerHTML = `<section class="hero"><h2>¿A qué evento vas?</h2><p>Encuentra coche, sitio para dormir o gente con quien ir. Pagáis entre vosotros, sin comisiones.</p>
-   <input id="q" class="search" placeholder="Busca festival, concierto, ciudad…" value="${esc(homeQ)}"></section>
-   <div class="evlist">${evs.map(e => `<a class="evcard card" href="#/e/${encodeURIComponent(e.id)}"><span class="evico">${esc(e.name[0])}</span><span><b>${esc(e.name)}</b><small>${esc(e.city || '')}</small></span><span class="go">›</span></a>`).join('') || '<p class="empty">No hay ningún evento con ese nombre.</p>'}</div>
+   <input id="q" class="search" placeholder="Busca festival, equipo, ciudad…" value="${esc(homeQ)}"></section>
+   <div class="chips"><button data-cat="" class="${homeCat ? '' : 'on'}">Todo</button>${Object.entries(CATS).map(([k, n]) => `<button data-cat="${k}" class="${homeCat === k ? 'on' : ''}">${n}</button>`).join('')}<button data-cat="otros" class="${homeCat === 'otros' ? 'on' : ''}">Otros</button></div>
+   <div class="evlist">${evs.map(e => `<a class="evcard card" href="#/e/${encodeURIComponent(e.id)}"><span class="evico">${esc(e.name[0])}</span><span><b>${esc(e.name)}</b><small>${esc([e.place, e.city].filter(Boolean).join(' · '))}</small></span><span class="go">›</span></a>`).join('') || '<p class="empty">No hay ningún evento con ese nombre.</p>'}</div>
    <button class="btn ghost wide" id="newEv">+ Añadir otro evento (concierto, partido…)</button>`;
   const qi = $('#q'); qi.oninput = () => { homeQ = qi.value; const p = qi.selectionStart; viewHome(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
   $('#newEv').onclick = newEventModal;
+  document.querySelectorAll('[data-cat]').forEach(c => c.onclick = () => { homeCat = c.dataset.cat; viewHome(); });
 }
 function newEventModal() {
   modal(`<h3>Añadir un evento</h3><p class="note">Un concierto, un partido, una feria… Aparecerá para todos.</p>
@@ -286,7 +295,7 @@ function viewEvent(id, tab) {
   const e = S.events[id] || { id, name: id.replace(/-/g, ' '), city: '' }; subEvent(id); if (!TYPES[tab]) tab = 'coche';
   const q = slug(fromQ), all = Object.values(S.lists).filter(l => l.ev === id && !l.closed);
   const ls2 = all.filter(l => l.type === tab && (!q || slug(l.from).includes(q))).sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || b.at - a.at);
-  $('#view').innerHTML = `<a class="back" href="#/">‹ Eventos</a><section class="evhead"><h2>${esc(e.name)}</h2><p>${esc(e.city || '')}</p></section>
+  $('#view').innerHTML = `<a class="back" href="#/">‹ Eventos</a><section class="evhead"><h2>${esc(e.name)}</h2><p>${esc([e.place, e.city].filter(Boolean).join(' · '))}</p></section>
    <div class="seg">${Object.entries(TYPES).map(([k, T]) => `<a href="#/e/${encodeURIComponent(id)}/${k}" class="${k === tab ? 'on' : ''}">${T.name}<i>${all.filter(l => l.type === k).length}</i></a>`).join('')}</div>
    ${tab !== 'casa' ? `<input id="from" class="search" placeholder="¿Desde dónde sales? (ciudad)" value="${esc(fromQ)}">` : ''}
    <div class="lists">${ls2.map(l => listCard(l)).join('') || `<p class="empty">${q ? 'Nadie sale desde ahí todavía.' : 'Todavía no hay anuncios aquí.'} Publica tú el primero.</p>`}</div>

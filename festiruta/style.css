@@ -86,3 +86,6 @@ main{padding:14px 16px}
 @media(min-width:700px){#ov{align-items:center}.modal{border-radius:8px}}
 #toast{position:fixed;left:50%;bottom:92px;transform:translate(-50%,20px);opacity:0;background:var(--txt);color:var(--bg);font-weight:600;padding:10px 16px;border-radius:6px;transition:.2s;pointer-events:none;z-index:30;max-width:90vw;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:2px 0 4px;padding-bottom:4px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;border:1.5px solid var(--line);background:none;color:var(--muted);border-radius:20px;padding:6px 13px;font-weight:600;font-size:13.5px;cursor:pointer}
+.chips .on{background:var(--acc);border-color:var(--acc);color:#121110}
