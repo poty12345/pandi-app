@@ -969,7 +969,7 @@ function renderMsgs() {
   const list = (g.msgs[S.cid] || []).filter(m => !hidden(g, m));
   if (banned(g, S.pk)) { box.innerHTML = '<div class="hello"><h2>Te han expulsado de esta pandilla</h2><p>Quien la creó te ha sacado. Ya no puedes escribir ni hablar aquí. Puedes salir de ella desde el menú de pandillas.</p></div>'; return; }
   const c = g.chans[S.cid]; let prev = null;
-  box.innerHTML = (c?.kind === 'ai' ? `<div class="hello aihello"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span><h2>Pregúntale a Velone IA</h2><p>Escribe tu pregunta y la IA responde aquí, a la vista de toda la pandilla. Recuerda lo último que se ha hablado en este canal.</p><p class="note">${(NV.web || NV.native) ? 'Funciona dentro de tu dispositivo: gratis, sin cuentas y sin mandar nada a otras webs. La primera vez se descarga (unos 470 MB). Si un amigo tiene Velone abierto en Windows con la IA activada, responde su ordenador, que tiene una IA más lista. Es una IA pequeña, así que a veces se equivoca.' : 'Funciona dentro del ordenador de quien pregunta: gratis, sin cuentas, sin límites y sin mandar nada a otras webs. La primera vez se descarga (alrededor de 1 GB). Si un amigo pregunta desde el móvil, también le puede responder tu ordenador. Es una IA pequeña, así que a veces se equivoca.'}</p></div>`
+  box.innerHTML = (c?.kind === 'ai' ? `<div class="hello aihello"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span><h2>Pregúntale a Velone IA</h2><p>Escribe tu pregunta y la IA responde aquí, a la vista de toda la pandilla. Recuerda lo último que se ha hablado en este canal.</p><p class="note">${(NV.web || NV.native) ? 'Funciona dentro de tu dispositivo: gratis, sin cuentas y sin mandar nada a otras webs. La primera vez se descarga (unos 470 MB). Si un amigo tiene Velone abierto en Windows con la IA activada, responde su ordenador, que tiene una IA más lista. Es una IA pequeña, así que a veces se equivoca.' : 'Funciona dentro del ordenador de quien pregunta: gratis, sin cuentas, sin límites y sin mandar nada a otras webs. La primera vez se descarga (alrededor de 1 GB). Es una IA pequeña, así que a veces se equivoca.'}</p>${NV.askAI ? `<label class="chk aishare"><input type="checkbox" id="aiShare" ${aiShare() ? 'checked' : ''}> Responder también a los amigos que preguntan desde el móvil (usa tu ordenador)</label>` : ''}</div>`
     : list.length ? '' : g.dm ? `<div class="hello"><span class="dmhello">${av(g.dm)}</span><h2>Tu chat privado con ${esc(nameOf(g.dm))}</h2><p>Solo lo veis vosotros dos: va cifrado y nadie más lo puede leer. También podéis llamaros desde «Llamada».</p></div>` : `<div class="hello"><h2>Este es el principio de #${esc(c?.name || '')}</h2><p>${g.loaded ? 'Saluda, que nadie muerde.' : 'Descargando mensajes…'}</p></div>`) + list.map(m => {
     const newDay = !prev || new Date(prev.ms).toDateString() !== new Date(m.ms).toDateString();
     const before = prev; const first = newDay || prev.pk !== m.pk || prev.ai !== m.ai || prev.bot !== m.bot || m.ms - prev.ms > 300000; prev = m;
@@ -1748,7 +1748,12 @@ if (location.hash === '#instalar') setTimeout(() => installModal(), 300);
 /* ================= Velone IA (en tu ordenador, sin cuentas ni límites) ================= */
 const AI = { busy: null, phase: '', pct: 0, partial: '', host: false, wait: null, q: Promise.resolve(), done: new Set() };
 // En Windows: si la IA ya está descargada, este ordenador puede responder a quien pregunte desde el móvil
-if (NV.aiStatus) NV.aiStatus().then(st => { AI.host = !!(st && st.installed); if (AI.host) setTimeout(() => pushPresence(S.typing), 3000); }).catch(() => {});
+// Prestar tu ordenador para responder a los demás: solo si lo activas (si no, cada uno usa su propia IA)
+const aiShare = () => ls.get('nido.aiShare') === '1';
+document.addEventListener('change', e => { if (e.target.id !== 'aiShare') return; ls.set('nido.aiShare', e.target.checked ? '1' : '0');
+  NV.aiStatus && NV.aiStatus().then(st => { AI.host = !!(st && st.installed) && aiShare(); pushPresence(S.typing); }).catch(() => {});
+  toast(e.target.checked ? 'Tu ordenador también responderá a los amigos que pregunten desde el móvil.' : 'Tu ordenador solo responderá a tus preguntas.'); });
+if (NV.aiStatus) NV.aiStatus().then(st => { AI.host = !!(st && st.installed) && aiShare(); if (AI.host) setTimeout(() => pushPresence(S.typing), 3000); }).catch(() => {});
 // Quién responde por los móviles: el ordenador conectado con Velone IA de clave más baja (todos eligen el mismo)
 function aiHelper(g) { return livePeers(g).filter(([, p]) => p.ai).map(([pk]) => pk).sort()[0] || ''; }
 // Este ordenador responde a una pregunta hecha desde un móvil
@@ -1856,7 +1861,7 @@ async function askAI(g, cid, forOther) {
     if (!forOther) toast(why[r && r.code] || 'Velone IA no ha podido responder. Prueba otra vez.'); return;
   }
   let text = aiClean(r.text); if (text.length > 1990) text = text.slice(0, 1985) + '…';
-  if (NV.askAI) AI.host = true;
+  if (NV.askAI) AI.host = aiShare();
   await postGroup(g, { t: 'msg', cid, text, ai: true });
 }
 
@@ -2146,7 +2151,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.2.6';
+const APP_VER = '5.2.7';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);

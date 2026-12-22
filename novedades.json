@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.2.7",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Velone IA ya no se come la CPU: usa solo 1 o 2 núcleos y la prioridad más baja, así el juego y la llamada siempre van primero (a cambio tarda algo más en contestar).",
+      "Tu ordenador ya no responde las preguntas de los demás salvo que lo actives: en el canal de IA, «Responder también a los amigos que preguntan desde el móvil»."
+    ]
+  },
+  {
     "version": "5.2.6",
     "fecha": "2026-12-22",
     "cambios": [

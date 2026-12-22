@@ -1,9 +1,9 @@
 {
- "version": "5.2.6",
+ "version": "5.2.7",
  "app": {
-  "file": "app-5.2.6.asar.gz",
-  "size": 7499213,
-  "sha256": "1baf98edc0eb0de3bfe7d303c344e38746c7c45a231e6fc09dbe561cc8ed60c2",
+  "file": "app-5.2.7.asar.gz",
+  "size": 7500452,
+  "sha256": "78f8935d0572f9804123cd3e5b74789f465f726dac97cb308c96e38b5b5e23c1",
   "electron": "33.4.11",
   "unpacked": "46b504a8bc2373263318afd30a4abd163e1f5fc4e3280c63211a17e6a41eae64"
  },
