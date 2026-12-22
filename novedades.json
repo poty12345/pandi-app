@@ -1,5 +1,14 @@
 [
   {
+    "version": "5.2.4",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Arreglado: en algunas llamadas Velone te sacaba o dejabais de oíros solos, sobre todo si alguien estaba en el móvil con la pantalla bloqueada.",
+      "La llamada aguanta mejor en segundo plano: el aviso de «sigo en la llamada» ya no se frena con la pantalla apagada.",
+      "Más margen antes de dar a alguien por desconectado (90 s)."
+    ]
+  },
+  {
     "version": "5.2.3",
     "fecha": "2026-12-22",
     "cambios": [

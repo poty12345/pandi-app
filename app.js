@@ -468,6 +468,7 @@ function av(pk, cls = '') {
 }
 
 /* ================= Pandillas (grupos) ================= */
+const PEER_TTL = 90000;   // sin noticias de alguien en 90 s = se ha ido
 async function syncGroups() {
   for (const code of S.myServers) {
     if (S.G[gidOf(code)]) continue;
@@ -487,7 +488,7 @@ function subGroup(g) {
   setTimeout(() => { if (!g.loaded) { g.loaded = true; afterLoad(g); } }, 6000);
   Pool.sub('e' + g.gid.slice(0, 12), [{ kinds: [K_EPH], '#n': [g.gid], since: Math.floor(Date.now() / 1000) - 5 }], async ev => {
     const d = await unseal(g.key, ev.content);
-    if (d && d.t === 'pres' && ev.pubkey !== S.pk) { const old = g.peers[ev.pubkey], wasV = !!(old && old.voice && Date.now() - old.at < 60000); if (!old || Date.now() - old.at > 60000 || old.voice !== (typeof d.voice === 'string' ? d.voice : null) || old.vs !== (typeof d.vs === 'string' ? d.vs : null)) presReply(g); g.peers[ev.pubkey] = { cid: d.cid, typing: !!d.typing, voice: typeof d.voice === 'string' ? d.voice : null, vs: typeof d.vs === 'string' ? d.vs : null, mu: !!d.mu, df: !!d.df, ai: d.ai === true, yt: d.yt === true, at: Date.now() }; if (g.dm) { ringCheck(g, ev.pubkey, wasV); renderFriends(); } schedRender(); if (S.inVoice) vReconcile(); }
+    if (d && d.t === 'pres' && ev.pubkey !== S.pk) { const old = g.peers[ev.pubkey], wasV = !!(old && old.voice && Date.now() - old.at < PEER_TTL); if (!old || Date.now() - old.at > PEER_TTL || old.voice !== (typeof d.voice === 'string' ? d.voice : null) || old.vs !== (typeof d.vs === 'string' ? d.vs : null)) presReply(g); g.peers[ev.pubkey] = { cid: d.cid, typing: !!d.typing, voice: typeof d.voice === 'string' ? d.voice : null, vs: typeof d.vs === 'string' ? d.vs : null, mu: !!d.mu, df: !!d.df, ai: d.ai === true, yt: d.yt === true, at: Date.now() }; if (g.dm) { ringCheck(g, ev.pubkey, wasV); renderFriends(); } schedRender(); if (S.inVoice) vReconcile(); }
     else if (d && d.t === 'rtc' && d.to === S.pk && ev.pubkey !== S.pk) vOnSignal(g, ev.pubkey, d, ev.created_at);
   });
 }
@@ -881,7 +882,7 @@ function renderAll() {
   renderTyping();
 }
 const SPK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
-function livePeers(g) { const now = Date.now(); return Object.entries(g?.peers || {}).filter(([, p]) => now - p.at < 60000); }
+function livePeers(g) { const now = Date.now(); return Object.entries(g?.peers || {}).filter(([, p]) => now - p.at < PEER_TTL); }
 const ICONS = {
   chat: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>',
   voz: SPK.replace(/16/g, '20'),
@@ -1003,7 +1004,7 @@ function presReply(g) {
 }
 async function pushPresence(typing = false, only) {
   if (!S.sk) return;
-  presAt = Date.now();
+  if (!only || !only.dm) presAt = Date.now();
   const list = only ? [only] : [G(), vGroup()].filter((g, i, a) => g && a.indexOf(g) === i);
   for (const g of list) {
     const here = g.gid === S.sid, inv = S.inVoice && S.inVoice.sid === g.gid;
@@ -1011,7 +1012,10 @@ async function pushPresence(typing = false, only) {
     Pool.publish(ev);
   }
 }
-setInterval(() => { if (Date.now() - presAt > 25000) pushPresence(S.typing); }, 5000);
+const presBeat = () => { if (Date.now() - presAt > (S.inVoice ? 15000 : 25000)) pushPresence(S.typing); };
+// En segundo plano el navegador frena los relojes de la página (a uno por minuto); el de un «worker» no, y así la llamada no se corta
+try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 5000)'], { type: 'text/javascript' }))); w.onmessage = presBeat; }
+catch (e) { setInterval(presBeat, 5000); }
 // En los chats privados se avisa de que estás conectado cada minuto (para la lista de amigos)
 let dmPresAt = 0;
 setInterval(() => { if (!S.sk || Date.now() - dmPresAt < 60000) return; dmPresAt = Date.now(); for (const g of Object.values(S.G)) if (g.dm && g.gid !== S.sid && !(S.inVoice && S.inVoice.sid === g.gid)) pushPresence(false, g); }, 5000);
@@ -1124,9 +1128,10 @@ function vApplyVol(pk) {
 
 // El motor de audio se duerme fuera de las llamadas (si no, gasta CPU sin hacer nada)
 let acNap = 0;
-function acIdle() { clearTimeout(acNap); acNap = setTimeout(() => { if (!S.inVoice && V.ac && V.ac.state === 'running') V.ac.suspend().catch(() => {}); }, 2500); }
+const acBusy = () => S.inVoice || V.joining || V.stream || V.raw;
+function acIdle() { clearTimeout(acNap); acNap = setTimeout(() => { if (!acBusy() && V.ac && V.ac.state === 'running') V.ac.suspend().catch(() => {}); }, 4000); }
 function vAC() {
-  if (!S.inVoice) acIdle();
+  if (!acBusy()) acIdle();
   if (!V.ac) { const C = window.AudioContext || window.webkitAudioContext; try { V.ac = new C({ sampleRate: 48000, latencyHint: 'interactive' }); } catch (e) { V.ac = new C(); } if (V.out && V.ac.setSinkId) V.ac.setSinkId(V.out).catch(() => {}); }
   if (V.ac.state === 'suspended') V.ac.resume(); return V.ac;
 }
@@ -1385,7 +1390,7 @@ function vReconcile() {
   vRelayTick(g, want);
   for (const [of, R] of Object.entries(V.rly)) if (R.stream && !V.an[of]) vWatch(of, R.stream);
 }
-setInterval(() => { if (S.inVoice) { vReconcile(); if (Date.now() > TURN.exp) vTurnLoad(); } }, 3000);
+setInterval(() => { if (S.inVoice) { if (V.ac && V.ac.state === 'suspended') V.ac.resume().catch(() => {}); vReconcile(); if (Date.now() > TURN.exp) vTurnLoad(); } }, 3000);
 
 async function joinVoice(cid) {
   const g = G(), c = g?.chans[cid || S.vcid]; if (!c || V.joining) return;
@@ -2141,7 +2146,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.2.3';
+const APP_VER = '5.2.4';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
