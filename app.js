@@ -215,7 +215,7 @@ async function deleteAccount() {
 }
 function deleteAsk() {
   modal(`<h2>Borrar tu cuenta</h2><p>Se borran tu perfil y tus mensajes, y sales de todas tus pandillas. <b>No se puede deshacer.</b></p>
-   <p class="note">Pandi no tiene servidores propios: se pide el borrado a los servidores públicos donde se guardaban tus datos cifrados.</p>
+   <p class="note">Velone no tiene servidores propios: se pide el borrado a los servidores públicos donde se guardaban tus datos cifrados.</p>
    <label class="fl">Escribe tu usuario (<b>${esc(S.user)}</b>) para confirmar<input id="delUser" autocomplete="off" spellcheck="false"></label>
    <div class="err" id="mErr"></div>
    <div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn danger" id="mOk">Borrar mi cuenta</button></div>`);
@@ -334,7 +334,7 @@ function afterLoad(g) {
     clearInterval(iv);
     if (S.sid !== g.gid) selectServer(g.gid);
     await joinVoice(rj.cid);
-    if (S.inVoice) { if (rj.deaf) toggleDeaf(); else if (rj.muted) toggleMute(); toast('Pandi se ha recuperado de un fallo y te ha vuelto a meter en la llamada.'); }
+    if (S.inVoice) { if (rj.deaf) toggleDeaf(); else if (rj.muted) toggleMute(); toast('Velone se ha recuperado de un fallo y te ha vuelto a meter en la llamada.'); }
   }, 1500);
 })();
 function saveRejoin() { try { if (S.inVoice) sessionStorage.setItem('nido.rejoin', JSON.stringify({ gid: S.inVoice.sid, cid: S.inVoice.cid, muted: V.muted, deaf: V.deaf })); else sessionStorage.removeItem('nido.rejoin'); } catch (e) {} }
@@ -367,8 +367,8 @@ function handleGroupEvent(g, ev, d) {
       if (d.ytq === S.pk && pk !== S.pk && typeof d.vc === 'string') ytHelp(g, cid, ev.id, pk, txt(d.text, 300), txt(d.vc, 24), ms);
       if (d.bot === 'dj' && YTQ.wait && YTQ.wait.cid === cid && ms >= YTQ.wait.at - 2000) YTQ.wait = null;
       if (NV.notify && pk !== S.pk && (document.hidden || (NV.setKeys && !document.hasFocus())) && Date.now() - ms < 60000 && !BLOCK.has(pk) && !banned(g, pk) && g.loaded) {
-        const who = d.ai === true ? 'Pandi IA' : d.bot === 'dj' ? 'DJ Pandi' : nameOf(pk);
-        NV.notify({ title: `${who} · ${g.name || 'Pandi'}`, body: clean(txt(d.text, 2000)).slice(0, 140), extra: { gid: g.gid, cid } });
+        const who = d.ai === true ? 'Velone IA' : d.bot === 'dj' ? 'DJ Velone' : nameOf(pk);
+        NV.notify({ title: `${who} · ${g.name || 'Velone'}`, body: clean(txt(d.text, 2000)).slice(0, 140), extra: { gid: g.gid, cid } });
       }
       if (d.ai === true && AI.wait && AI.wait.cid === cid && ms >= AI.wait.at - 5000) { AI.wait = null; setTimeout(renderTyping); }
       arr.sort((a, b) => a.ms - b.ms); if (arr.length > 400) arr.splice(0, arr.length - 400);
@@ -472,7 +472,7 @@ function findMsg(g, mid) { for (const arr of Object.values(g.msgs)) { const m = 
 function msgOptions(mid) {
   const g = G(), m = g && findMsg(g, mid); if (!m) return;
   const mod = g.creator === S.pk;
-  modal(`<h2>Mensaje de ${esc(m.ai ? 'Pandi IA' : m.bot ? 'DJ Pandi' : nameOf(m.pk))}</h2><p class="quote">${esc(clean(m.text).slice(0, 200))}</p>
+  modal(`<h2>Mensaje de ${esc(m.ai ? 'Velone IA' : m.bot ? 'DJ Velone' : nameOf(m.pk))}</h2><p class="quote">${esc(clean(m.text).slice(0, 200))}</p>
    <div class="col"><button class="ghost" id="oRep">Denunciar este mensaje</button>${m.ai || m.bot ? '' : `<button class="ghost" id="oBlock">Bloquear a ${esc(nameOf(m.pk))}</button>`}
    ${mod ? `<button class="ghost danger" id="oDel">Borrar para todos</button>${m.ai || m.bot ? '' : `<button class="ghost danger" id="oBan">Expulsar a ${esc(nameOf(m.pk))}</button>`}` : ''}
    <button class="btn" id="mNo">Cancelar</button></div>`);
@@ -553,7 +553,7 @@ function closeModal() { $('#ov').classList.remove('show'); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#ov').classList.contains('show') && $('#mNo')) closeModal(); });
 function newServerModal(tab = 'new') {
   modal(`<div class="tabs"><button id="tNew" class="${tab === 'new' ? 'on' : ''}">Crear pandilla</button><button id="tJoin" class="${tab === 'join' ? 'on' : ''}">Unirme</button></div>
- ${tab === 'new' ? `<h2>Crea una pandilla</h2><p>Un espacio para tu grupo, con canales de texto y de voz. Trae a DJ Pandi, el bot de música: escribe /play y el nombre de una canción.</p><input id="srvName" maxlength="40" placeholder="Nombre de la pandilla, por ejemplo Los del insti">
+ ${tab === 'new' ? `<h2>Crea una pandilla</h2><p>Un espacio para tu grupo, con canales de texto y de voz. Trae a DJ Velone, el bot de música: escribe /play y el nombre de una canción.</p><input id="srvName" maxlength="40" placeholder="Nombre de la pandilla, por ejemplo Los del insti">
  <label class="chk aiopt"><input type="checkbox" id="srvAI" checked><span><b>Añadir un chat con IA</b><br><small>Un canal donde cualquiera de la pandilla le pregunta cosas a una IA. Gratis y sin iniciar sesión en ninguna web.</small></span></label>`
     : `<h2>Únete a una pandilla</h2><p>Pide el código a alguien que ya esté dentro.</p><input id="joinCode" maxlength="16" placeholder="XXXX-XXXX-XXXX" style="text-transform:uppercase;letter-spacing:2px">`}
  <div class="err" id="mErr"></div><div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn" id="mOk">${tab === 'new' ? 'Crear' : 'Unirme'}</button></div>`);
@@ -575,11 +575,11 @@ function newServerModal(tab = 'new') {
   $('#mOk').onclick = go; inp.onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 function showCode(code, fresh) {
-  modal(`<h2>${fresh ? 'Pandilla creada' : 'Invita a tus amigos'}</h2><p>Pasa este código a tus amigos. Con él entran en la pandilla desde su app de Pandi.</p>
+  modal(`<h2>${fresh ? 'Pandilla creada' : 'Invita a tus amigos'}</h2><p>Pasa este código a tus amigos. Con él entran en la pandilla desde su app de Velone.</p>
  <div class="codeBig">${esc(prettyCode(code))}</div><p class="note">Quien tenga el código puede entrar y leer la pandilla, así que pásalo solo a tu gente.</p>
  <div class="row"><button class="ghost" id="mNo">Cerrar</button>${NV.share ? '<button class="btn" id="mShare">Compartir invitación</button>' : '<button class="btn" id="mCopy">Copiar código</button>'}</div>`);
   $('#mNo').onclick = closeModal;
-  if (NV.share) { $('#mShare').onclick = () => NV.share({ title: 'Únete a mi pandilla en Pandi', text: `¡Únete a mi pandilla en Pandi! Código: ${prettyCode(code)}`, url: WEB_URL }); return; }
+  if (NV.share) { $('#mShare').onclick = () => NV.share({ title: 'Únete a mi pandilla en Velone', text: `¡Únete a mi pandilla en Velone! Código: ${prettyCode(code)}`, url: WEB_URL }); return; }
   $('#mCopy').onclick = async () => { try { await navigator.clipboard.writeText(prettyCode(code)); toast('Código copiado'); } catch (e) { toast(prettyCode(code)); } };
 }
 function newChanModal(preset = 'text') {
@@ -587,7 +587,7 @@ function newChanModal(preset = 'text') {
   modal(`<h2>Nuevo canal</h2><div class="tabs"><button id="kT" class="on">Texto</button><button id="kV">Voz</button><button id="kA">IA</button></div><p id="kDesc">Para escribir: memes, deberes, planes…</p><input id="chanName" maxlength="24" placeholder="nombre-del-canal">
  <div class="err" id="mErr"></div><div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn" id="mOk">Crear canal</button></div>`);
   const inp = $('#chanName'); inp.focus(); $('#mNo').onclick = closeModal;
-  const setK = k => { kind = k; $('#kT').classList.toggle('on', k === 'text'); $('#kV').classList.toggle('on', k === 'voice'); $('#kA').classList.toggle('on', k === 'ai'); $('#kDesc').textContent = k === 'voice' ? 'Para hablar mientras jugáis, dentro de Pandi.' : k === 'ai' ? 'Un chat donde le preguntáis cosas a una IA gratuita, sin iniciar sesión en ninguna web.' : 'Para escribir: memes, deberes, planes…'; if (k === 'ai' && !inp.value) inp.value = 'pregunta-a-la-ia'; inp.focus(); };
+  const setK = k => { kind = k; $('#kT').classList.toggle('on', k === 'text'); $('#kV').classList.toggle('on', k === 'voice'); $('#kA').classList.toggle('on', k === 'ai'); $('#kDesc').textContent = k === 'voice' ? 'Para hablar mientras jugáis, dentro de Velone.' : k === 'ai' ? 'Un chat donde le preguntáis cosas a una IA gratuita, sin iniciar sesión en ninguna web.' : 'Para escribir: memes, deberes, planes…'; if (k === 'ai' && !inp.value) inp.value = 'pregunta-a-la-ia'; inp.focus(); };
   $('#kT').onclick = () => setK('text'); $('#kV').onclick = () => setK('voice'); $('#kA').onclick = () => setK('ai'); setK(preset);
   const go = async () => {
     const v = inp.value.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9ñáéíóúü_-]/g, ''); if (v.length < 2) return $('#mErr').textContent = 'Al menos 2 letras.';
@@ -647,11 +647,11 @@ function profileModal() {
  <label class="chk"><input type="checkbox" id="filterIn" ${filterOn() ? 'checked' : ''}> Ocultar palabras ofensivas en los mensajes</label>
  <div class="row"><button class="ghost" id="logout">Cerrar sesión</button></div>
  <p class="note legal"><a href="${LEGAL}condiciones.html" target="_blank" rel="noopener">Condiciones de uso</a> · <a href="${LEGAL}privacidad.html" target="_blank" rel="noopener">Privacidad</a> · <button class="linkbtn danger" id="delAcc">Borrar mi cuenta</button></p>
- ${NV.keepInBackground ? `<label class="chk"><input type="checkbox" id="bgIn" ${bgOn() ? 'checked' : ''}> Al cerrar la ventana, Pandi sigue abierto junto al reloj (llamadas y avisos)</label>` : ''}
- ${NV.appVersion ? `<p class="note legal" id="verLine">Pandi para Windows · <button class="linkbtn" id="updChk">Buscar actualizaciones</button></p>` : ''}`);
-  if (NV.appVersion) { NV.appVersion().then(v => { const l = $('#verLine'); if (l) l.firstChild.textContent = `Pandi ${v} para Windows · `; });
+ ${NV.keepInBackground ? `<label class="chk"><input type="checkbox" id="bgIn" ${bgOn() ? 'checked' : ''}> Al cerrar la ventana, Velone sigue abierto junto al reloj (llamadas y avisos)</label>` : ''}
+ ${NV.appVersion ? `<p class="note legal" id="verLine">Velone para Windows · <button class="linkbtn" id="updChk">Buscar actualizaciones</button></p>` : ''}`);
+  if (NV.appVersion) { NV.appVersion().then(v => { const l = $('#verLine'); if (l) l.firstChild.textContent = `Velone ${v} para Windows · `; });
     $('#updChk').onclick = () => updatesModal(); }
-  if ($('#bgIn')) $('#bgIn').onchange = e => { ls.set('nido.bg', e.target.checked ? '1' : '0'); NV.keepInBackground(e.target.checked); toast(e.target.checked ? 'Al cerrar la ventana, Pandi seguirá en segundo plano' : 'Al cerrar la ventana, Pandi se cerrará del todo'); };
+  if ($('#bgIn')) $('#bgIn').onchange = e => { ls.set('nido.bg', e.target.checked ? '1' : '0'); NV.keepInBackground(e.target.checked); toast(e.target.checked ? 'Al cerrar la ventana, Velone seguirá en segundo plano' : 'Al cerrar la ventana, Velone se cerrará del todo'); };
     const keep = () => { p.name = $('#nameIn').value; p.bio = $('#bioIn').value; };
     let target = '';
     const pick = async t => {
@@ -701,7 +701,7 @@ function renderAll() {
   const vg = vGroup(); if (vg && S.inVoice && vg.chans[S.inVoice.cid] && !alive(vg, vg.chans[S.inVoice.cid])) { leaveVoice(true); toast('La sala de voz se ha borrado.'); }
   renderHeader(); renderNestMenu(); renderRooms(); renderVDock(); renderPeople();
   const chat = S.view === 'chat';
-  const cc = G()?.chans[S.cid]; $('#composer').placeholder = cc?.kind === 'ai' ? 'Pregúntale algo a Pandi IA…' : cc ? `Escribe en #${cc.name}…` : 'Escribe un mensaje…';
+  const cc = G()?.chans[S.cid]; $('#composer').placeholder = cc?.kind === 'ai' ? 'Pregúntale algo a Velone IA…' : cc ? `Escribe en #${cc.name}…` : 'Escribe un mensaje…';
   $('#msgs').hidden = !chat; $('#send').hidden = !chat || !S.cid; $('#typing').hidden = !chat; $('#dj').hidden = chat;
   if (chat) renderMsgs(); else if (S.view === 'voice') renderVoice(); else renderAI0();
   renderTyping();
@@ -763,7 +763,7 @@ function renderPeople() {
   const g = G(); if (!g) { $('#people').innerHTML = ''; return; }
   const on = new Set(livePeers(g).map(([pk]) => pk)); on.add(S.pk);
   const list = members(g).sort((a, b) => (on.has(b) - on.has(a)) || nameOf(a).localeCompare(nameOf(b)));
-  $('#people').innerHTML = `<button class="mb" id="djBot"><span class="av s djav">${DJ_ICON.replace(/20/g, '16')}</span><span>DJ Pandi</span><em class="bot">BOT</em></button>` + list.map(pk => `<button class="mb ${on.has(pk) ? '' : 'off'}" data-p="${esc(pk)}">${av(pk, 's ' + (on.has(pk) ? 'on' : ''))}<span>${esc(nameOf(pk))}${pk === S.pk ? ' (tú)' : ''}</span>${pk === g.creator ? '<em>creador</em>' : ''}</button>`).join('') ;
+  $('#people').innerHTML = `<button class="mb" id="djBot"><span class="av s djav">${DJ_ICON.replace(/20/g, '16')}</span><span>DJ Velone</span><em class="bot">BOT</em></button>` + list.map(pk => `<button class="mb ${on.has(pk) ? '' : 'off'}" data-p="${esc(pk)}">${av(pk, 's ' + (on.has(pk) ? 'on' : ''))}<span>${esc(nameOf(pk))}${pk === S.pk ? ' (tú)' : ''}</span>${pk === g.creator ? '<em>creador</em>' : ''}</button>`).join('') ;
 }
 function linkify(t) {
   return esc(t).replace(/(https:\/\/[^\s<]+?)(?=[.,;:!?)\]]*(?:\s|$|<))/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/(^|\s)@([\wÀ-ÿ.]+)/g, (m, s, n) => `${s}<span class="at">@${n}</span>`);
@@ -789,16 +789,16 @@ function renderMsgs() {
   const list = (g.msgs[S.cid] || []).filter(m => !hidden(g, m));
   if (banned(g, S.pk)) { box.innerHTML = '<div class="hello"><h2>Te han expulsado de esta pandilla</h2><p>Quien la creó te ha sacado. Ya no puedes escribir ni hablar aquí. Puedes salir de ella desde el menú de pandillas.</p></div>'; return; }
   const c = g.chans[S.cid]; let prev = null;
-  box.innerHTML = (c?.kind === 'ai' ? `<div class="hello aihello"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span><h2>Pregúntale a Pandi IA</h2><p>Escribe tu pregunta y la IA responde aquí, a la vista de toda la pandilla. Recuerda lo último que se ha hablado en este canal.</p><p class="note">${(NV.web || NV.native) ? 'Funciona dentro de tu dispositivo: gratis, sin cuentas y sin mandar nada a otras webs. La primera vez se descarga (unos 470 MB). Si un amigo tiene Pandi abierto en Windows con la IA activada, responde su ordenador, que tiene una IA más lista. Es una IA pequeña, así que a veces se equivoca.' : 'Funciona dentro del ordenador de quien pregunta: gratis, sin cuentas, sin límites y sin mandar nada a otras webs. La primera vez se descarga (alrededor de 1 GB). Si un amigo pregunta desde el móvil, también le puede responder tu ordenador. Es una IA pequeña, así que a veces se equivoca.'}</p></div>`
+  box.innerHTML = (c?.kind === 'ai' ? `<div class="hello aihello"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span><h2>Pregúntale a Velone IA</h2><p>Escribe tu pregunta y la IA responde aquí, a la vista de toda la pandilla. Recuerda lo último que se ha hablado en este canal.</p><p class="note">${(NV.web || NV.native) ? 'Funciona dentro de tu dispositivo: gratis, sin cuentas y sin mandar nada a otras webs. La primera vez se descarga (unos 470 MB). Si un amigo tiene Velone abierto en Windows con la IA activada, responde su ordenador, que tiene una IA más lista. Es una IA pequeña, así que a veces se equivoca.' : 'Funciona dentro del ordenador de quien pregunta: gratis, sin cuentas, sin límites y sin mandar nada a otras webs. La primera vez se descarga (alrededor de 1 GB). Si un amigo pregunta desde el móvil, también le puede responder tu ordenador. Es una IA pequeña, así que a veces se equivoca.'}</p></div>`
     : list.length ? '' : `<div class="hello"><h2>Este es el principio de #${esc(c?.name || '')}</h2><p>${g.loaded ? 'Saluda, que nadie muerde.' : 'Descargando mensajes…'}</p></div>`) + list.map(m => {
     const newDay = !prev || new Date(prev.ms).toDateString() !== new Date(m.ms).toDateString();
     const before = prev; const first = newDay || prev.pk !== m.pk || prev.ai !== m.ai || prev.bot !== m.bot || m.ms - prev.ms > 300000; prev = m;
     const sep = newDay ? `<div class="day"><span>${dayLabel(m.ms)}</span></div>` : '';
     if (m.bot) { const tm = new Date(m.ms).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
       const body = mdLite(m.text.replace(/\{\{([\w-]{1,12})\}\}/g, (x, u) => djTitle(g, u)));
-      return sep + `<div class="m first aim djm ${m.eph ? 'eph' : ''}"><button class="avbtn" id="djBot2" aria-label="DJ Pandi"><span class="av djav">${DJ_ICON}</span></button><div><span class="who">DJ Pandi</span><em class="bot">BOT</em><time>${tm}${m.eph ? ' · solo lo ves tú' : ''}</time><div class="tx">${body.replace(/\n/g, '<br>')}</div></div>${m.eph ? '' : m.pk === S.pk ? `<button class="del" data-d="${esc(m.id)}">Borrar</button>` : `<button class="del mopt" data-mo="${esc(m.id)}" aria-label="Opciones del mensaje">···</button>`}</div>`; }
+      return sep + `<div class="m first aim djm ${m.eph ? 'eph' : ''}"><button class="avbtn" id="djBot2" aria-label="DJ Velone"><span class="av djav">${DJ_ICON}</span></button><div><span class="who">DJ Velone</span><em class="bot">BOT</em><time>${tm}${m.eph ? ' · solo lo ves tú' : ''}</time><div class="tx">${body.replace(/\n/g, '<br>')}</div></div>${m.eph ? '' : m.pk === S.pk ? `<button class="del" data-d="${esc(m.id)}">Borrar</button>` : `<button class="del mopt" data-mo="${esc(m.id)}" aria-label="Opciones del mensaje">···</button>`}</div>`; }
     if (m.ai) { const tm = new Date(m.ms).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
-      return sep + `<div class="m first aim"><span class="av aiav" aria-hidden="true">${SPARK.replace(/16/g, '22')}</span><div><span class="who">Pandi IA</span><time>${tm} · ${before && !before.ai && before.ask === m.pk ? `responde a ${esc(nameOf(before.pk))} desde el ordenador de ${esc(nameOf(m.pk))}` : `le pregunta ${esc(nameOf(m.pk))}`}</time><div class="tx">${mdLite(m.text)}</div></div>${m.pk === S.pk ? `<button class="del" data-d="${esc(m.id)}">Borrar</button>` : `<button class="del mopt" data-mo="${esc(m.id)}" aria-label="Opciones del mensaje">···</button>`}</div>`; }
+      return sep + `<div class="m first aim"><span class="av aiav" aria-hidden="true">${SPARK.replace(/16/g, '22')}</span><div><span class="who">Velone IA</span><time>${tm} · ${before && !before.ai && before.ask === m.pk ? `responde a ${esc(nameOf(before.pk))} desde el ordenador de ${esc(nameOf(m.pk))}` : `le pregunta ${esc(nameOf(m.pk))}`}</time><div class="tx">${mdLite(m.text)}</div></div>${m.pk === S.pk ? `<button class="del" data-d="${esc(m.id)}">Borrar</button>` : `<button class="del mopt" data-mo="${esc(m.id)}" aria-label="Opciones del mensaje">···</button>`}</div>`; }
     const low = m.text.toLowerCase(); const ment = (myName && low.includes('@' + myName)) || low.includes('@' + myUser);
     const yt = !m.text.startsWith('/') && /https:\/\/(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/)[\w-]{6,}/.test(m.text);
     const tm = new Date(m.ms).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
@@ -840,7 +840,7 @@ $('#send').onsubmit = async e => {
   const g0 = G(), ch = g0?.chans[S.cid], isAI = ch?.kind === 'ai';
   let helper = '';
   if (isAI) {
-    if (AI.busy) return toast('Espera a que Pandi IA termine de responder.');
+    if (AI.busy) return toast('Espera a que Velone IA termine de responder.');
     // Desde el móvil, si hay un ordenador de la pandilla con la IA grande, responde él; si no, la del propio móvil
     if (!NV.askAI) helper = aiHelper(g0);
     if (!helper && !(await aiReady())) return;
@@ -850,7 +850,7 @@ $('#send').onsubmit = async e => {
   if (!isAI && t.startsWith('/') && /^\/\w/.test(t)) { if (await djCommand(g0, S.cid, t)) return; }
   const ok = await postGroup(g0, helper ? { t: 'msg', cid: S.cid, text: t.slice(0, 2000), ask: helper } : { t: 'msg', cid: S.cid, text: t.slice(0, 2000) });
   if (!ok && !inp.value) inp.value = t;
-  if (ok && isAI && helper) { AI.wait = { cid: ch.id, who: helper, at: Date.now() }; renderTyping(); setTimeout(() => { if (AI.wait && Date.now() - AI.wait.at >= 89000) { AI.wait = null; renderTyping(); toast('Pandi IA no ha contestado. Prueba otra vez.'); } }, 90000); }
+  if (ok && isAI && helper) { AI.wait = { cid: ch.id, who: helper, at: Date.now() }; renderTyping(); setTimeout(() => { if (AI.wait && Date.now() - AI.wait.at >= 89000) { AI.wait = null; renderTyping(); toast('Velone IA no ha contestado. Prueba otra vez.'); } }, 90000); }
   else if (ok && isAI) askAI(g0, ch.id);
 };
 $('#composer').addEventListener('input', cmdPop);
@@ -964,7 +964,7 @@ async function vGetMic() {
   }
 }
 function vMicError(e) {
-  if (NV.native && e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return 'Pandi no tiene permiso para el micrófono. Ve a Ajustes → Pandi → Micrófono, actívalo y vuelve a entrar en la llamada.';
+  if (NV.native && e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return 'Velone no tiene permiso para el micrófono. Ve a Ajustes → Velone → Micrófono, actívalo y vuelve a entrar en la llamada.';
   if (NV.web && e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return 'El navegador no deja usar el micrófono. En iPhone: Ajustes → Safari → Micrófono → Permitir, y vuelve a entrar en la llamada.';
   if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) return 'Windows no deja usar el micrófono. Ve a Configuración → Privacidad → Micrófono y activa «Permitir que las aplicaciones de escritorio accedan al micrófono».';
   if (e && e.name === 'NotFoundError') return 'No encuentro ningún micrófono. Conecta uno (o los cascos con micro) y vuelve a probar.';
@@ -1126,9 +1126,9 @@ function toggleDeaf() {
 if (NV.onToggleMute) NV.onToggleMute(toggleMute);
 if (NV.onToggleDeaf) NV.onToggleDeaf(toggleDeaf);
 if (NV.setTyping) { const isTxt = el => !!(el && el.closest && el.closest('input:not([type=range]):not([type=checkbox]),textarea,[contenteditable]')); addEventListener('focusin', e => NV.setTyping(isTxt(e.target))); addEventListener('focusout', () => setTimeout(() => NV.setTyping(isTxt(document.activeElement)), 0)); }
-if (NV.lastCrash) setTimeout(() => NV.lastCrash().then(c => { if (c) toast('Pandi se cerró de golpe la última vez. Ya está apuntado para arreglarlo; si vuelve a pasar, dime qué estabas haciendo.'); }).catch(() => {}), 4000);
+if (NV.lastCrash) setTimeout(() => NV.lastCrash().then(c => { if (c) toast('Velone se cerró de golpe la última vez. Ya está apuntado para arreglarlo; si vuelve a pasar, dime qué estabas haciendo.'); }).catch(() => {}), 4000);
 if (NV.onLeaveCall) NV.onLeaveCall(() => { if (S.inVoice) leaveVoice(); });
-// Windows: al cerrar la ventana, Pandi sigue en segundo plano (se puede desactivar en tu perfil)
+// Windows: al cerrar la ventana, Velone sigue en segundo plano (se puede desactivar en tu perfil)
 const bgOn = () => ls.get('nido.bg') !== '0';
 if (NV.keepInBackground) NV.keepInBackground(bgOn());
 
@@ -1156,7 +1156,7 @@ async function applyKeys(k) {
   try { return await NV.setKeys(k); } catch (e) { return { mute: false, deaf: false }; }
 }
 if (NV.setKeys) applyKeys(KEYS);
-// En la versión web los atajos funcionan con Pandi abierto delante (el navegador no deja otros)
+// En la versión web los atajos funcionan con Velone abierto delante (el navegador no deja otros)
 document.addEventListener('keydown', e => {
   if (NV.setKeys || !S.inVoice || e.repeat || keyCap) return;
   if (e.target.closest && e.target.closest('input,textarea,select,[contenteditable]')) return;
@@ -1168,7 +1168,7 @@ function keyModal(which) {
   const name = which === 'mute' ? 'silenciar tu micro' : 'ensordecer (no oír ni hablar)';
   modal(`<h2>Atajo para ${name}</h2><p>Pulsa ahora la tecla o la combinación que quieras.</p>
  <div class="keycap" id="kcShow">${esc(keyText(KEYS[which]))}</div>
- <p class="note">Vale cualquier tecla: una letra, un número, F1–F24, las del teclado numérico, las de música o volumen… o una combinación con Ctrl, Alt o Mayús. ${NV.setKeys ? 'Funciona aunque estés dentro del juego o con la ventana de Pandi cerrada.' : 'En la versión web funciona con Pandi abierto delante.'}</p>
+ <p class="note">Vale cualquier tecla: una letra, un número, F1–F24, las del teclado numérico, las de música o volumen… o una combinación con Ctrl, Alt o Mayús. ${NV.setKeys ? 'Funciona aunque estés dentro del juego o con la ventana de Velone cerrada.' : 'En la versión web funciona con Velone abierto delante.'}</p>
  <div class="err" id="mErr"></div><p class="note warnk" id="kcWarn"></p>
  <div class="row"><button class="ghost" id="kcNone">Quitar atajo</button><button class="ghost" id="kcDef">Volver al de siempre</button></div>
  <div class="row"><button class="btn" id="mNo">Listo</button></div>`);
@@ -1179,7 +1179,7 @@ function keyModal(which) {
     const next = { ...KEYS, [which]: a }, r = await applyKeys(next);
     if (a && r && r[which] === false) { $('#mErr').textContent = 'Ese atajo ya lo está usando otro programa. Prueba con otro.'; await applyKeys(KEYS); return; }
     KEYS = next; ls.set('nido.keys', JSON.stringify(KEYS)); $('#mErr').textContent = ''; $('#kcShow').textContent = keyText(a); $('#kcShow').classList.add('ok'); vSig = ''; renderAll();
-    $('#kcWarn').textContent = a && TYPING_KEY(a) ? (NV.setKeys ? (KEYPASS ? `La tecla ${keyText(a)} sigue escribiendo normal en el juego y en otros programas, y además te silencia. En el chat de Pandi solo escribe.` : `Ojo: mientras estés en una llamada, la tecla ${keyText(a)} solo servirá para esto y no escribirá en otros programas.`) : `Mientras escribes en el chat, la tecla ${keyText(a)} escribe normal; fuera del chat, silencia.`) : '';
+    $('#kcWarn').textContent = a && TYPING_KEY(a) ? (NV.setKeys ? (KEYPASS ? `La tecla ${keyText(a)} sigue escribiendo normal en el juego y en otros programas, y además te silencia. En el chat de Velone solo escribe.` : `Ojo: mientras estés en una llamada, la tecla ${keyText(a)} solo servirá para esto y no escribirá en otros programas.`) : `Mientras escribes en el chat, la tecla ${keyText(a)} escribe normal; fuera del chat, silencia.`) : '';
   };
   keyCap = e => {
     if (e.key === 'Escape') return; // Esc cierra
@@ -1262,7 +1262,7 @@ function openVoice(cid) { S.view = 'voice'; S.vcid = cid; document.body.classLis
 let vSig = '';
 function renderVoice() {
   const box = $('#dj'), g = G(), c = g?.chans[S.vcid];
-  if (!c) { vSig = ''; box.innerHTML = `<div class="hello empty"><span class="bigico">${SPK.replace(/16/g, '34')}</span><h2>${voiceChans(g).length ? 'Elige una sala de voz' : 'Aún no hay salas de voz'}</h2><p>Las salas de voz sirven para hablar mientras jugáis, sin salir de Pandi.</p>${voiceChans(g).length ? '' : '<button class="btn" id="addChan" data-k="voice">Crear la primera sala</button>'}</div>`; return; }
+  if (!c) { vSig = ''; box.innerHTML = `<div class="hello empty"><span class="bigico">${SPK.replace(/16/g, '34')}</span><h2>${voiceChans(g).length ? 'Elige una sala de voz' : 'Aún no hay salas de voz'}</h2><p>Las salas de voz sirven para hablar mientras jugáis, sin salir de Velone.</p>${voiceChans(g).length ? '' : '<button class="btn" id="addChan" data-k="voice">Crear la primera sala</button>'}</div>`; return; }
   const ppl = voiceIn()[c.id] || [], mine = S.inVoice?.cid === c.id && S.inVoice?.sid === S.sid;
   const peerInfo = pk => pk === S.pk ? { mu: V.muted, df: V.deaf } : (g.peers[pk] || {});
   const sig = JSON.stringify([c.id, c.name, ppl, mine, V.joining, V.muted, V.deaf, ppl.map(pk => [nameOf(pk), S.profiles[pk]?.avatar?.length, peerInfo(pk).mu, peerInfo(pk).df]), V.devs.in.length, V.devs.out.length, V.mic, V.out, V.ns, ppl.map(pk => [uvol(pk), umuted(pk), uboost(pk)]), S.vol, KEYS, g.dj?.vc, g.dj?.cur?.uid, g.dj?.paused, (g.dj?.queue || []).length, S.djVer, !!YTX.f]);
@@ -1332,7 +1332,7 @@ function renderVDock() {
    <button class="ico hang" id="vdLeave" title="Salir de la llamada" aria-label="Salir de la llamada">${HANG}</button>`;
 }
 
-/* ================= Instalar Pandi en cada dispositivo ================= */
+/* ================= Instalar Velone en cada dispositivo ================= */
 const WEB_URL = 'https://poty12345.github.io/pandi-app/#instalar';
 const LEGAL = location.protocol === 'https:' ? '' : 'https://poty12345.github.io/pandi-app/';
 // La app de Windows pesa más de lo que GitHub deja por archivo: está en trozos y el navegador los une al descargar
@@ -1343,7 +1343,7 @@ const STANDALONE = (() => { try { return matchMedia('(display-mode: standalone)'
 const IOS_SAFARI = PLAT === 'ios' && !/CriOS|FxiOS|EdgiOS|OPiOS|GSA\//.test(navigator.userAgent);
 let installEv = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; renderGetApp(); });
-addEventListener('appinstalled', () => { installEv = null; toast('¡Pandi instalada! Ya la tienes en tu pantalla de inicio.'); });
+addEventListener('appinstalled', () => { installEv = null; toast('¡Velone instalada! Ya la tienes en tu pantalla de inicio.'); });
 const SHARE_ICO = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
 const DEV = {
   windows: { ico: '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10 4.5v7H3zM11 4.3 21 3v8.5H11zM3 12.5h7v7l-7-1zM11 12.5h10V21l-10-1.4z"/></svg>', name: 'Windows' },
@@ -1356,29 +1356,29 @@ function renderGetApp() {
   if (PLAT === 'app' || PLAT === 'iosapp') { box.innerHTML = ''; return; }
   const mine = PLAT === 'ios' || PLAT === 'android' ? PLAT : 'windows';
   const order = [mine, ...['windows', 'ios', 'android'].filter(k => k !== mine)];
-  box.innerHTML = `<p class="gtitle">Instala Pandi${STANDALONE ? ' en tus otros dispositivos' : ''}</p><div class="gbtns">${order.map(k => `<button type="button" class="gbtn ${k === mine && !STANDALONE ? 'main' : ''}" data-inst="${k}">${DEV[k].ico}<span>${DEV[k].name}</span></button>`).join('')}</div>`;
+  box.innerHTML = `<p class="gtitle">Instala Velone${STANDALONE ? ' en tus otros dispositivos' : ''}</p><div class="gbtns">${order.map(k => `<button type="button" class="gbtn ${k === mine && !STANDALONE ? 'main' : ''}" data-inst="${k}">${DEV[k].ico}<span>${DEV[k].name}</span></button>`).join('')}</div>`;
   box.querySelectorAll('[data-inst]').forEach(b => b.onclick = () => installModal(b.dataset.inst));
 }
 function installModal(focus) {
   const mine = focus || (PLAT === 'iosapp' ? 'ios' : PLAT === 'ios' || PLAT === 'android' ? PLAT : 'windows');
   const here = k => (k === 'ios' && (PLAT === 'ios' || PLAT === 'iosapp')) || (k === 'android' && PLAT === 'android');
   const body = {
-    windows: `<p>La app completa: voz con atajos que funcionan dentro del juego y Pandi IA en tu propio ordenador.</p>
-      ${PLAT === 'app' ? `<p class="ok">Ya estás usando Pandi para Windows.</p><p class="note">Para instalarla en otro ordenador, abre en él: <b>${esc(WEB_URL)}</b></p>`
+    windows: `<p>La app completa: voz con atajos que funcionan dentro del juego y Velone IA en tu propio ordenador.</p>
+      ${PLAT === 'app' ? `<p class="ok">Ya estás usando Velone para Windows.</p><p class="note">Para instalarla en otro ordenador, abre en él: <b>${esc(WEB_URL)}</b></p>`
         : PLAT === 'ios' || PLAT === 'iosapp' || PLAT === 'android' ? `<p class="note">Ábrelo desde el ordenador: <b>${esc(WEB_URL)}</b></p>`
         : `<button class="btn ilink" id="winDl">Descargar para Windows (unos 110 MB)</button><div class="dlbar" id="dlBar" hidden><i></i></div><p class="note" id="dlTxt"></p>`}
-      <ol><li>Descomprime el zip (clic derecho → <b>Extraer todo</b>).</li><li>Abre <b>Pandi.exe</b>.</li><li>Si Windows avisa, pulsa <b>Más información → Ejecutar de todas formas</b>. Sale porque Pandi es nueva y gratuita, no porque tenga nada malo.</li></ol>`,
-    ios: here('ios') && (STANDALONE || PLAT === 'iosapp') ? `<p class="ok">Ya tienes Pandi instalada en este iPhone.</p>`
+      <ol><li>Descomprime el zip (clic derecho → <b>Extraer todo</b>).</li><li>Abre <b>Velone.exe</b>.</li><li>Si Windows avisa, pulsa <b>Más información → Ejecutar de todas formas</b>. Sale porque Velone es nueva y gratuita, no porque tenga nada malo.</li></ol>`,
+    ios: here('ios') && (STANDALONE || PLAT === 'iosapp') ? `<p class="ok">Ya tienes Velone instalada en este iPhone.</p>`
       : here('ios') && !IOS_SAFARI ? `<p>En iPhone solo se puede instalar desde <b>Safari</b>. Copia este enlace y ábrelo en Safari:</p><p class="ilinkt">${esc(WEB_URL)}</p><button class="ghost" id="cpUrl">Copiar enlace</button>`
       : `${here('ios') ? '' : `<p>Abre este enlace en <b>Safari</b> en el iPhone: <b>${esc(WEB_URL)}</b></p>`}
       <ol><li>Pulsa el botón <b>Compartir</b> ${SHARE_ICO} (abajo en el iPhone, arriba en el iPad).</li><li>Baja y pulsa <b>Añadir a pantalla de inicio</b>.</li><li>Pulsa <b>Añadir</b>. Te saldrá el panda en tu pantalla de inicio.</li></ol>`,
-    android: here('android') && STANDALONE ? `<p class="ok">Ya tienes Pandi instalada en este móvil.</p>`
-      : here('android') && installEv ? `<p>Se instala como una app más, sin pasar por la Play Store.</p><button class="btn" id="doInstall">Instalar Pandi</button>`
+    android: here('android') && STANDALONE ? `<p class="ok">Ya tienes Velone instalada en este móvil.</p>`
+      : here('android') && installEv ? `<p>Se instala como una app más, sin pasar por la Play Store.</p><button class="btn" id="doInstall">Instalar Velone</button>`
       : `${here('android') ? '' : `<p>Abre este enlace en <b>Chrome</b> en el móvil: <b>${esc(WEB_URL)}</b></p>`}
       <ol><li>Pulsa el menú <b>⋮</b> de Chrome (arriba a la derecha).</li><li>Pulsa <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.</li><li>Confirma con <b>Instalar</b>.</li></ol>`
   };
   const order = [mine, ...['windows', 'ios', 'android'].filter(k => k !== mine)];
-  modal(`<h2>Instalar Pandi</h2><p class="note">Gratis en todos tus dispositivos. Con tu mismo usuario y contraseña verás las mismas pandillas.</p>
+  modal(`<h2>Instalar Velone</h2><p class="note">Gratis en todos tus dispositivos. Con tu mismo usuario y contraseña verás las mismas pandillas.</p>
    <div class="itabs">${order.map(k => `<button class="itab ${k === mine ? 'on' : ''}" data-it="${k}">${DEV[k].ico}<span>${DEV[k].name}</span></button>`).join('')}</div>
    <div class="ibody">${body[mine]}</div>
    <div class="row"><button class="ghost" id="cpWeb">Copiar enlace para tus amigos</button><button class="btn" id="mNo">Cerrar</button></div>`);
@@ -1400,14 +1400,14 @@ async function winDownload(btn) {
     for (const name of info.parts) {
       const r = await fetch('descargas/' + name, { cache: 'no-store' }); if (!r.ok) throw new Error('http ' + r.status);
       const rd = r.body.getReader(), chunks = [];
-      for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; set(Math.floor(got / info.size * 100), `Descargando Pandi ${info.version}: ${Math.floor(got / 1048576)} de ${Math.round(info.size / 1048576)} MB…`); }
+      for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; set(Math.floor(got / info.size * 100), `Descargando Velone ${info.version}: ${Math.floor(got / 1048576)} de ${Math.round(info.size / 1048576)} MB…`); }
       parts.push(new Blob(chunks));
     }
     const zip = new Blob(parts, { type: 'application/zip' });
     if (zip.size !== info.size) throw new Error('size');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = 'Pandi-Windows.zip'; document.body.appendChild(a); a.click(); a.remove();
+    const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = 'Velone-Windows.zip'; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    set(100, '¡Listo! Busca Pandi-Windows.zip en tu carpeta de Descargas y sigue los pasos de abajo.');
+    set(100, '¡Listo! Busca Velone-Windows.zip en tu carpeta de Descargas y sigue los pasos de abajo.');
   } catch (e) { bar.hidden = true; txt.textContent = 'No se ha podido descargar. Comprueba tu internet y vuelve a probar.'; }
   btn.disabled = false;
 }
@@ -1417,11 +1417,11 @@ if (!NV.setKeys) { const r = $('#aRemember'); if (r && r.parentNode) r.parentNod
 renderGetApp();
 if (location.hash === '#instalar') setTimeout(() => installModal(), 300);
 
-/* ================= Pandi IA (en tu ordenador, sin cuentas ni límites) ================= */
+/* ================= Velone IA (en tu ordenador, sin cuentas ni límites) ================= */
 const AI = { busy: null, phase: '', pct: 0, partial: '', host: false, wait: null, q: Promise.resolve(), done: new Set() };
 // En Windows: si la IA ya está descargada, este ordenador puede responder a quien pregunte desde el móvil
 if (NV.aiStatus) NV.aiStatus().then(st => { AI.host = !!(st && st.installed); if (AI.host) setTimeout(() => pushPresence(S.typing), 3000); }).catch(() => {});
-// Quién responde por los móviles: el ordenador conectado con Pandi IA de clave más baja (todos eligen el mismo)
+// Quién responde por los móviles: el ordenador conectado con Velone IA de clave más baja (todos eligen el mismo)
 function aiHelper(g) { return livePeers(g).filter(([, p]) => p.ai).map(([pk]) => pk).sort()[0] || ''; }
 // Este ordenador responde a una pregunta hecha desde un móvil
 function aiHelp(g, cid, id, ms) {
@@ -1466,29 +1466,29 @@ const aiEngine = {
 };
 const DEVICE = NV.askAI ? 'ordenador' : /iPhone|iPad|Android/i.test(navigator.userAgent) ? 'móvil' : 'navegador';
 function aiStatusText() {
-  if (AI.phase === 'download') return `Descargando Pandi IA (solo la primera vez): ${AI.pct} %…`;
-  if (AI.phase === 'check') return 'Comprobando la descarga de Pandi IA…';
-  if (AI.phase === 'load') return 'Pandi IA se está preparando…';
-  if (AI.phase === 'text' && AI.partial) { const t = AI.partial.replace(/\s+/g, ' ').trim(); return 'Pandi IA: ' + (t.length > 140 ? '…' + t.slice(-140) : t); }
-  if (!AI.busy && AI.wait) return `Pandi IA está pensando en el ordenador de ${nameOf(AI.wait.who)}…`;
-  return 'Pandi IA está pensando…';
+  if (AI.phase === 'download') return `Descargando Velone IA (solo la primera vez): ${AI.pct} %…`;
+  if (AI.phase === 'check') return 'Comprobando la descarga de Velone IA…';
+  if (AI.phase === 'load') return 'Velone IA se está preparando…';
+  if (AI.phase === 'text' && AI.partial) { const t = AI.partial.replace(/\s+/g, ' ').trim(); return 'Velone IA: ' + (t.length > 140 ? '…' + t.slice(-140) : t); }
+  if (!AI.busy && AI.wait) return `Velone IA está pensando en el ordenador de ${nameOf(AI.wait.who)}…`;
+  return 'Velone IA está pensando…';
 }
 // La primera vez pide permiso antes de descargar la IA
 function aiNoRoom() {
-  modal(`<div class="aihello" style="text-align:center"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span></div><h2>Pandi IA no cabe en este ${DEVICE}</h2>
- <p>Las últimas veces se ha quedado sin memoria al pensar, así que aquí no la cargamos para que no se cierre Pandi.</p>
- <p>Puedes preguntar igual cuando un amigo de la pandilla tenga <b>Pandi abierto en Windows</b>: responde su ordenador.</p>
+  modal(`<div class="aihello" style="text-align:center"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span></div><h2>Velone IA no cabe en este ${DEVICE}</h2>
+ <p>Las últimas veces se ha quedado sin memoria al pensar, así que aquí no la cargamos para que no se cierre Velone.</p>
+ <p>Puedes preguntar igual cuando un amigo de la pandilla tenga <b>Velone abierto en Windows</b>: responde su ordenador.</p>
  <div class="row"><button class="ghost" id="mOk">Volver a intentarlo aquí</button><button class="btn" id="mNo">Entendido</button></div>`);
   $('#mNo').onclick = closeModal;
   $('#mOk').onclick = () => { ls.set('nido.aiCrash', 1); closeModal(); toast('Vale. Pregunta otra vez: irá en modo ligero.'); };
 }
 async function aiReady() {
   if (aiTooBig()) { aiNoRoom(); return false; }
-  let st; try { st = await aiEngine.status(); } catch (e) { toast('No se ha podido preparar Pandi IA. Comprueba tu internet.'); return false; }
+  let st; try { st = await aiEngine.status(); } catch (e) { toast('No se ha podido preparar Velone IA. Comprueba tu internet.'); return false; }
   if (st.installed) return true;
   return new Promise(res => {
-    modal(`<div class="aihello" style="text-align:center"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span></div><h2>Activar Pandi IA en este ${DEVICE}</h2>
- <p>Pandi IA funciona <b>dentro de tu ${DEVICE}</b>: sin cuentas, sin límites y sin mandar tus preguntas a ninguna web.</p>
+    modal(`<div class="aihello" style="text-align:center"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span></div><h2>Activar Velone IA en este ${DEVICE}</h2>
+ <p>Velone IA funciona <b>dentro de tu ${DEVICE}</b>: sin cuentas, sin límites y sin mandar tus preguntas a ninguna web.</p>
  <p>La primera vez hay que descargarla: <b>unos ${st.sizeMB} MB</b>, una sola vez${DEVICE === 'móvil' ? ' (mejor con wifi)' : ''}. Después responde aunque no tengas internet.</p>
  <p class="note">Mientras responde usa algo más de memoria; al minuto y medio sin usarla se libera sola.</p>
  <div class="row"><button class="ghost" id="mNo">Ahora no</button><button class="btn" id="mOk">Descargar y preguntar</button></div>`);
@@ -1504,14 +1504,14 @@ async function askAI(g, cid, forOther) {
   // En el móvil y la web la IA tiene menos memoria: se le pasa solo lo último y recortado
   const small = !NV.askAI, hist = (g.msgs[cid] || []).filter(m => !hidden(g, m) && !m.eph).slice(small ? -6 : -12)
     .map(m => small ? { ...m, text: m.text.length > 600 ? m.text.slice(0, 600) + '…' : m.text } : m);
-  const messages = [{ role: 'system', content: `Eres Pandi IA, un asistente dentro de "${g.name || 'una pandilla'}", un chat de un grupo de amigos. Responde siempre en español de España, de forma clara, amable y breve (máximo unas 150 palabras salvo que pidan algo largo). Los mensajes de los usuarios empiezan con su nombre. Si no sabes algo, dilo. No uses tablas.` },
+  const messages = [{ role: 'system', content: `Eres Velone IA, un asistente dentro de "${g.name || 'una pandilla'}", un chat de un grupo de amigos. Responde siempre en español de España, de forma clara, amable y breve (máximo unas 150 palabras salvo que pidan algo largo). Los mensajes de los usuarios empiezan con su nombre. Si no sabes algo, dilo. No uses tablas.` },
     ...hist.map(m => m.ai ? { role: 'assistant', content: m.text } : { role: 'user', content: `${nameOf(m.pk)}: ${m.text}` })];
   let r;
   try { r = await aiEngine.ask(messages); } catch (e) { r = { ok: false }; }
   AI.busy = null; AI.phase = ''; AI.partial = ''; renderTyping();
   if (!r || !r.ok || !r.text) {
-    const why = { crash: 'Pandi IA se ha quedado sin memoria y se ha cerrado (Pandi sigue abierto). Vuelve a preguntar: irá en modo ligero.', download: 'No se ha podido descargar Pandi IA. Comprueba tu internet y vuelve a preguntar: seguirá por donde iba.', corrupt: 'La descarga de Pandi IA llegó dañada. Vuelve a preguntar para descargarla otra vez.', load: `Pandi IA no ha podido arrancar en este ${DEVICE}.`, busy: 'Pandi IA todavía está respondiendo otra pregunta.' };
-    if (!forOther) toast(why[r && r.code] || 'Pandi IA no ha podido responder. Prueba otra vez.'); return;
+    const why = { crash: 'Velone IA se ha quedado sin memoria y se ha cerrado (Velone sigue abierto). Vuelve a preguntar: irá en modo ligero.', download: 'No se ha podido descargar Velone IA. Comprueba tu internet y vuelve a preguntar: seguirá por donde iba.', corrupt: 'La descarga de Velone IA llegó dañada. Vuelve a preguntar para descargarla otra vez.', load: `Velone IA no ha podido arrancar en este ${DEVICE}.`, busy: 'Velone IA todavía está respondiendo otra pregunta.' };
+    if (!forOther) toast(why[r && r.code] || 'Velone IA no ha podido responder. Prueba otra vez.'); return;
   }
   let text = r.text.trim(); if (text.length > 1990) text = text.slice(0, 1985) + '…';
   if (NV.askAI) AI.host = true;
@@ -1521,7 +1521,7 @@ async function askAI(g, cid, forOther) {
 function renderAI0() {
   $('#dj').innerHTML = `<div class="hello empty aihello"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span><h2>Esta pandilla aún no tiene chat con IA</h2><p>Actívalo y cualquiera de la pandilla podrá preguntarle cosas a una IA gratis, sin iniciar sesión en ninguna web.</p><button class="btn" id="aiAdd">Activar chat con IA</button></div>`;
 }
-/* ================= DJ Pandi: el bot de música de todas las pandillas =================
+/* ================= DJ Velone: el bot de música de todas las pandillas =================
    Se maneja con comandos en cualquier canal de texto (/play, /pause, /stop…) y suena en la sala de voz
    de quien lo llama. Cada persona de esa sala lo reproduce a la vez, sincronizada con las demás. */
 const YT_DEF = 'Canción de YouTube';
@@ -1531,10 +1531,10 @@ const DJ_CMDS = [
   ['/pause', '', 'Pausa la música'],
   ['/resume', '', 'Sigue con la música pausada'],
   ['/skip', '', 'Pasa a la siguiente canción de la cola'],
-  ['/stop', '', 'Para la música, vacía la cola y DJ Pandi sale de la llamada'],
+  ['/stop', '', 'Para la música, vacía la cola y DJ Velone sale de la llamada'],
   ['/queue', '', 'Muestra lo que suena y la cola'],
   ['/volume', '<0-100>', 'Cambia el volumen de la música solo para ti'],
-  ['/help', '', 'Lista de comandos de DJ Pandi']
+  ['/help', '', 'Lista de comandos de DJ Velone']
 ];
 const DJ_ALIAS = { play: 'play', p: 'play', poner: 'play', pause: 'pause', pausa: 'pause', resume: 'resume', reanudar: 'resume', seguir: 'resume', skip: 'skip', saltar: 'skip', next: 'skip', siguiente: 'skip', stop: 'stop', parar: 'stop', detener: 'stop', leave: 'stop', queue: 'queue', q: 'queue', cola: 'queue', np: 'queue', volume: 'volume', vol: 'volume', volumen: 'volume', help: 'help', ayuda: 'help', comandos: 'help' };
 S.djVer = 0;
@@ -1602,19 +1602,19 @@ async function djWrite(g, fn) {
   const cur = g.dj || { queue: [] }; const next = fn({ queue: [], ...JSON.parse(JSON.stringify(cur)) });
   if (next) await postGroup(g, { t: 'dj', state: next });
 }
-// Lo que dice DJ Pandi: público (lo ve toda la pandilla) o solo para ti
+// Lo que dice DJ Velone: público (lo ve toda la pandilla) o solo para ti
 function djSay(g, cid, text) { return postGroup(g, { t: 'msg', cid, text, bot: 'dj' }); }
 function djPrivate(g, cid, text) {
   const arr = g.msgs[cid] || (g.msgs[cid] = []);
   arr.push({ id: 'e' + rid(8), pk: S.pk, text, ms: Date.now(), bot: true, eph: true });
   renderAll();
 }
-const djHelpText = () => '**Comandos de DJ Pandi**\n' + DJ_CMDS.map(([c, a, h]) => `\`${c}${a ? ' ' + a : ''}\` · ${h}`).join('\n') + '\nPrimero entra en una sala de voz: la música suena para todos los que estén dentro.';
-// Ejecuta un comando escrito en el chat. Devuelve false si no era un comando de DJ Pandi.
+const djHelpText = () => '**Comandos de DJ Velone**\n' + DJ_CMDS.map(([c, a, h]) => `\`${c}${a ? ' ' + a : ''}\` · ${h}`).join('\n') + '\nPrimero entra en una sala de voz: la música suena para todos los que estén dentro.';
+// Ejecuta un comando escrito en el chat. Devuelve false si no era un comando de DJ Velone.
 async function djCommand(g, cid, text) {
   const m = text.match(/^\/(\S+)\s*([\s\S]*)$/); if (!m) return false;
   const cmd = DJ_ALIAS[m[1].toLowerCase()], arg = m[2].trim();
-  if (!cmd) { djPrivate(g, cid, `No conozco el comando \`/${m[1].slice(0, 20)}\`. Escribe \`/help\` para ver los de DJ Pandi.`); return true; }
+  if (!cmd) { djPrivate(g, cid, `No conozco el comando \`/${m[1].slice(0, 20)}\`. Escribe \`/help\` para ver los de DJ Velone.`); return true; }
   const d = g.dj || {}, inHere = S.inVoice && S.inVoice.sid === g.gid ? S.inVoice.cid : null;
   const vcName = id => '🔊 ' + (g.chans[id]?.name || 'sala de voz');
   const playingElsewhere = d.cur && d.vc && d.vc !== inHere && alive(g, g.chans[d.vc]);
@@ -1632,17 +1632,17 @@ async function djCommand(g, cid, text) {
     S.vol = n / 100; ls.set('nido.vol', S.vol); ytVolume();
     djPrivate(g, cid, `Volumen de la música al ${n} % (solo para ti).`); return true;
   }
-  if (!inHere) { djPrivate(g, cid, 'Primero entra en una sala de voz de esta pandilla: DJ Pandi pone la música en la llamada en la que estés.'); return true; }
-  if (playingElsewhere && cmd !== 'play') { djPrivate(g, cid, `DJ Pandi está ahora en ${vcName(d.vc)}. Entra ahí para manejarlo.`); return true; }
+  if (!inHere) { djPrivate(g, cid, 'Primero entra en una sala de voz de esta pandilla: DJ Velone pone la música en la llamada en la que estés.'); return true; }
+  if (playingElsewhere && cmd !== 'play') { djPrivate(g, cid, `DJ Velone está ahora en ${vcName(d.vc)}. Entra ahí para manejarlo.`); return true; }
   if (cmd === 'play') {
     if (!arg) { djPrivate(g, cid, 'Escribe el nombre de la canción o pega un enlace de YouTube, por ejemplo: `/play bad bunny monaco` o `/play https://youtu.be/…`'); return true; }
-    if (playingElsewhere) { djPrivate(g, cid, `DJ Pandi ya está poniendo música en ${vcName(d.vc)}. Entra ahí o usa \`/stop\` desde esa sala.`); return true; }
+    if (playingElsewhere) { djPrivate(g, cid, `DJ Velone ya está poniendo música en ${vcName(d.vc)}. Entra ahí o usa \`/stop\` desde esa sala.`); return true; }
     let vid = ytVid(arg), title = YT_DEF, dur = 0;
     if (!vid && /^https?:\/\//i.test(arg)) { djPrivate(g, cid, 'Ese enlace no es de YouTube. Pega uno de YouTube o escribe el nombre de la canción.'); return true; }
     if (!vid && !NV.ytSearchHtml) {
-      // En la web no se puede buscar en YouTube: se lo pide al ordenador de un amigo con Pandi para Windows
+      // En la web no se puede buscar en YouTube: se lo pide al ordenador de un amigo con Velone para Windows
       const helper = ytHelper(g);
-      if (!helper) { djPrivate(g, cid, 'Desde la web solo puedo buscar por nombre si hay alguien de la pandilla con Pandi abierto en Windows. Pega el enlace de YouTube: `/play https://youtu.be/…`'); return true; }
+      if (!helper) { djPrivate(g, cid, 'Desde la web solo puedo buscar por nombre si hay alguien de la pandilla con Velone abierto en Windows. Pega el enlace de YouTube: `/play https://youtu.be/…`'); return true; }
       YTQ.wait = { cid, at: Date.now() };
       djPrivate(g, cid, `🔎 Buscando «${arg.slice(0, 80)}»…`);
       await postGroup(g, { t: 'msg', cid, text: text.slice(0, 300), ytq: helper, vc: inHere });
@@ -1675,7 +1675,7 @@ async function djCommand(g, cid, text) {
     await djSay(g, cid, nx ? `⏭ Saltada. Ahora suena: **{{${nx.uid}}}**` : '⏭ Saltada. No queda nada en la cola.');
   } else if (cmd === 'stop') {
     await djWrite(g, x => ({ ...x, cur: null, queue: [], paused: false, vc: null }));
-    await djSay(g, cid, `⏹ Música parada y cola vaciada. DJ Pandi sale de ${vcName(d.vc)}.`);
+    await djSay(g, cid, `⏹ Música parada y cola vaciada. DJ Velone sale de ${vcName(d.vc)}.`);
   }
   return true;
 }
@@ -1686,7 +1686,7 @@ async function djNext(g, manual) {
 }
 let advancing = false;
 function djAdvance() { const g = vGroup(); if (advancing || !g) return; advancing = true; djNext(g, false).finally(() => setTimeout(() => advancing = false, 4000)); }
-// ¿Suena DJ Pandi en la sala de voz en la que estoy?
+// ¿Suena DJ Velone en la sala de voz en la que estoy?
 function djHere() { const g = vGroup(), d = g?.dj; return d?.cur && d.vc && S.inVoice && d.vc === S.inVoice.cid ? { g, d } : null; }
 let playingSig = '';
 function applyDJ() {
@@ -1732,7 +1732,7 @@ addEventListener('message', e => {
   const m = e.data.d || {}, info = m.info, h = djHere();
   if (m.event === 'onReady') { ytVolume(true); ytCmd('playVideo'); ytSync(true); }
   if (m.event === 'onError') {
-    toast(info === 101 || info === 150 ? 'Ese vídeo no deja que se ponga fuera de YouTube. DJ Pandi pasa al siguiente.' : 'DJ Pandi no ha podido poner ese vídeo. Pasa al siguiente.');
+    toast(info === 101 || info === 150 ? 'Ese vídeo no deja que se ponga fuera de YouTube. DJ Velone pasa al siguiente.' : 'DJ Velone no ha podido poner ese vídeo. Pasa al siguiente.');
     if (h?.d.cur.uid === YTX.uid) djAdvance(); return;
   }
   if (m.event === 'onStateChange') YTX.state = Number(info);
@@ -1768,18 +1768,18 @@ function ytPlace() {
 }
 addEventListener('resize', ytPlace);
 setInterval(ytPlace, 500);
-// Tarjeta de DJ Pandi dentro de la sala de voz
+// Tarjeta de DJ Velone dentro de la sala de voz
 function djVoiceCard(g, cid) {
   const d = g?.dj; if (!d?.cur || d.vc !== cid) return '';
   const here = S.inVoice?.sid === g.gid && S.inVoice.cid === cid;
-  return `<div class="djcard"><div class="djtop"><span class="av djav">${DJ_ICON}</span><div><b>DJ Pandi <em class="bot">BOT</em></b><small>${d.paused ? '⏸ En pausa' : '▶ Sonando'} · ${esc(djTitle(g, d.cur.uid))}</small></div></div>
+  return `<div class="djcard"><div class="djtop"><span class="av djav">${DJ_ICON}</span><div><b>DJ Velone <em class="bot">BOT</em></b><small>${d.paused ? '⏸ En pausa' : '▶ Sonando'} · ${esc(djTitle(g, d.cur.uid))}</small></div></div>
    ${here && !d.paused ? '<div id="ytSlot"><span>Toca el recuadro para que empiece a sonar</span></div>' : here ? '' : '<p class="note">Entra en la llamada para oír la música.</p>'}
    <div class="bar"><i class="pbar"></i></div><div class="tm"><span id="tNow">${fmt(elapsed(d))}</span><span>${d.cur.dur ? fmt(d.cur.dur) : '--:--'}</span></div>
-   ${here ? `<div class="vvol djvol"><span title="Volumen de la música (solo para ti)">${SPK}</span><input type="range" min="0" max="100" step="5" value="${Math.round(S.vol * 100)}" id="djVol" style="--p:${Math.round(S.vol * 100)}%" aria-label="Volumen de DJ Pandi"><output id="djVolL">${Math.round(S.vol * 100)} %</output></div>` : ''}
+   ${here ? `<div class="vvol djvol"><span title="Volumen de la música (solo para ti)">${SPK}</span><input type="range" min="0" max="100" step="5" value="${Math.round(S.vol * 100)}" id="djVol" style="--p:${Math.round(S.vol * 100)}%" aria-label="Volumen de DJ Velone"><output id="djVolL">${Math.round(S.vol * 100)} %</output></div>` : ''}
    ${(d.queue || []).length ? `<p class="note">Después: ${esc(djTitle(g, d.queue[0].uid))}${d.queue.length > 1 ? ` y ${d.queue.length - 1} más` : ''}</p>` : ''}</div>`;
 }
 function djHelpModal() {
-  modal(`<div style="text-align:center"><span class="av djav big">${DJ_ICON.replace(/20/g, '30')}</span></div><h2>DJ Pandi <em class="bot">BOT</em></h2>
+  modal(`<div style="text-align:center"><span class="av djav big">${DJ_ICON.replace(/20/g, '30')}</span></div><h2>DJ Velone <em class="bot">BOT</em></h2>
  <p>Está en todas tus pandillas. Entra en una sala de voz y escribe en cualquier canal de texto:</p>
  <div class="cmdlist">${DJ_CMDS.map(([c, a, h]) => `<div><code>${esc(c)}${a ? ' ' + esc(a) : ''}</code><span>${esc(h)}</span></div>`).join('')}</div>
  <p class="note">La música suena a la vez para todos los que estén en esa llamada.</p><button class="btn" id="mNo">Entendido</button>`);
@@ -1792,7 +1792,7 @@ function cmdPop() {
   if (!m || c?.kind === 'ai') { box.hidden = true; return; }
   const list = DJ_CMDS.filter(([cmd]) => cmd.slice(1).startsWith(m[1].toLowerCase()));
   if (!list.length) { box.hidden = true; return; }
-  box.innerHTML = `<small>DJ Pandi</small>` + list.map(([cmd, a, h]) => `<button type="button" data-cmd="${esc(cmd)}"><code>${esc(cmd)}${a ? ' ' + esc(a) : ''}</code><span>${esc(h)}</span></button>`).join('');
+  box.innerHTML = `<small>DJ Velone</small>` + list.map(([cmd, a, h]) => `<button type="button" data-cmd="${esc(cmd)}"><code>${esc(cmd)}${a ? ' ' + esc(a) : ''}</code><span>${esc(h)}</span></button>`).join('');
   box.hidden = false;
 }
 
@@ -1803,7 +1803,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '4.8.0';
+const APP_VER = '5.0.0';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
@@ -1819,7 +1819,7 @@ async function updatesModal() {
     <ul>${(v.cambios || []).slice(0, 6).map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`).join('');
   modal(`<h2>Actualizaciones</h2>${status}
  ${NV.appVersion && newer ? `<button class="btn" id="updGo2">Descargar la ${esc(last)} para Windows</button>` : ''}
- ${!NV.appVersion && !NV.native ? `<button class="btn" id="updWin">Descargar Pandi para Windows (${esc(last)})</button>` : ''}
+ ${!NV.appVersion && !NV.native ? `<button class="btn" id="updWin">Descargar Velone para Windows (${esc(last)})</button>` : ''}
  ${list ? `<h3 style="margin:16px 0 6px">Novedades recientes</h3><div class="updlist">${list}</div>` : ''}
  <p class="note">Se descarga siempre la última versión: es la que funciona con las de tus amigos y la más segura.</p>
  <div class="row"><button class="ghost" id="updOther">Instalar en otro dispositivo</button><button class="btn" id="mNo">Cerrar</button></div>`);
@@ -1829,10 +1829,10 @@ async function updatesModal() {
   if ($('#updGo2')) $('#updGo2').onclick = () => updateSteps(last);
 }
 function updateSteps(ver) {
-  modal(`<h2>Actualizar Pandi a la ${esc(ver)}</h2>
- <p>1. Se abrirá la web de Pandi y se descargará <b>Pandi-Windows.zip</b>.</p>
- <p>2. Cierra Pandi y descomprime el zip <b>encima de la carpeta donde lo tenías</b> (o en una nueva).</p>
- <p>3. Abre <b>Pandi.exe</b>. Tu cuenta, tus pandillas y Pandi IA siguen ahí.</p>
+  modal(`<h2>Actualizar Velone a la ${esc(ver)}</h2>
+ <p>1. Se abrirá la web de Velone y se descargará <b>Velone-Windows.zip</b>.</p>
+ <p>2. Cierra Velone y descomprime el zip <b>encima de la carpeta donde lo tenías</b> (o en una nueva).</p>
+ <p>3. Abre <b>Velone.exe</b>. Tu cuenta, tus pandillas y Velone IA siguen ahí.</p>
  <div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn" id="mOk">Ir a descargar</button></div>`);
   $('#mNo').onclick = closeModal;
   $('#mOk').onclick = () => { closeModal(); location.href = 'https://poty12345.github.io/pandi-app/?descargar=windows#instalar'; };
@@ -1851,7 +1851,7 @@ async function checkUpdate(manual) {
     if (updShown === j.version && !manual) return;
     updShown = j.version; $('#upd')?.remove(); if (manual) closeModal();
     const bar = document.createElement('div'); bar.id = 'upd';
-    bar.innerHTML = `<span>Hay una versión nueva de Pandi: <b>${esc(j.version)}</b> (tienes la ${esc(mine)}).</span><button class="btn" id="updGo">Descargar</button><button class="ghost" id="updNo">Ahora no</button>`;
+    bar.innerHTML = `<span>Hay una versión nueva de Velone: <b>${esc(j.version)}</b> (tienes la ${esc(mine)}).</span><button class="btn" id="updGo">Descargar</button><button class="ghost" id="updNo">Ahora no</button>`;
     document.body.appendChild(bar);
     $('#updNo').onclick = () => bar.remove();
     $('#updGo').onclick = () => { bar.remove(); updateSteps(j.version); };

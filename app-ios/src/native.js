@@ -1,4 +1,4 @@
-// Puente entre Pandi y las funciones nativas del iPhone
+// Puente entre Velone y las funciones nativas del iPhone
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Share } from '@capacitor/share';
@@ -24,7 +24,7 @@ window.nv = {
   haptic: kind => { Haptics.impact({ style: kind === 'medium' ? ImpactStyle.Medium : ImpactStyle.Light }).catch(() => {}); askNotifications(); },
   // Hoja de compartir del iPhone (WhatsApp, Mensajes, AirDrop…)
   share: o => Share.share(o).catch(() => {}),
-  // Avisos de mensajes nuevos cuando Pandi está en segundo plano
+  // Avisos de mensajes nuevos cuando Velone está en segundo plano
   notify: ({ title, body, extra }) => LocalNotifications.schedule({ notifications: [{ id: (nid++ % 2000000000) + 1, title, body, extra }] }).catch(() => {}),
   onNotifyTap: fn => LocalNotifications.addListener('localNotificationActionPerformed', a => fn(a.notification && a.notification.extra)),
   // Buscar canciones en YouTube por su nombre (para /play nombre), con la conexión del propio iPhone

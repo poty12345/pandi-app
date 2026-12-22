@@ -1,10 +1,10 @@
 {
- "version": "4.8.0",
- "size": 115681041,
+ "version": "5.0.0",
+ "size": 115569161,
  "parts": [
-  "Pandi-Windows-0.part",
-  "Pandi-Windows-1.part",
-  "Pandi-Windows-2.part"
+  "Velone-Windows-0.part",
+  "Velone-Windows-1.part",
+  "Velone-Windows-2.part"
  ],
- "sha256": "cb46f074aa700ac57a1804e408fb36815531b1206b13fee4fff50a033ba1d05a"
+ "sha256": "dbf512e49f53d1bc1916794a5fed06622acaadaf8ebb2a8bb4030c1c3ac3bbc9"
 }

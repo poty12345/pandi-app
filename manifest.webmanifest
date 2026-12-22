@@ -1,7 +1,7 @@
 {
-  "name": "Pandi",
-  "short_name": "Pandi",
-  "description": "Pandi: tu pandilla, siempre conectada. Chat: texto, voz, IA y música.",
+  "name": "Velone",
+  "short_name": "Velone",
+  "description": "Velone: tu pandilla, siempre conectada. Chat: texto, voz, IA y música.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",

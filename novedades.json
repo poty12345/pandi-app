@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.0.0",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Pandi ahora se llama Velone: nombre y logo nuevos. Tu cuenta, tus pandillas y tus ajustes siguen igual.",
+      "DJ Pandi pasa a ser DJ Velone y Pandi IA, Velone IA."
+    ]
+  },
+  {
     "version": "4.8.0",
     "fecha": "2026-12-22",
     "cambios": [
