@@ -1959,7 +1959,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.1.3';
+const APP_VER = '5.1.4';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
@@ -1996,41 +1996,68 @@ function updateSteps(ver) {
 }
 /* ================= Aviso de versión nueva (Windows) ================= */
 const newerVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
-let updShown = '';
 // Windows: la actualización se descarga sola (unos 2 MB) y se aplica al reiniciar Velone
-function updReadyBar(ver) {
-  $('#upd')?.remove();
-  const bar = document.createElement('div'); bar.id = 'upd';
-  bar.innerHTML = `<span>✓ Velone <b>${esc(ver)}</b> ya está descargada.${S.inVoice ? ' Reinicia cuando acabe la llamada.' : ''}</span><button class="btn" id="updGo">Reiniciar ahora</button><button class="ghost" id="updNo">Luego</button>`;
-  document.body.appendChild(bar);
-  $('#updNo').onclick = () => { bar.remove(); toast('Se pondrá sola la próxima vez que abras Velone.'); };
-  $('#updGo').onclick = () => { if (S.inVoice) leaveVoice(true); setTimeout(() => NV.updateRestart(), 300); };
+/* ===== Aviso de versión nueva: barra arriba + botón fijo «Actualizar» en la cabecera hasta que actualices ===== */
+const UPDST = { kind: null, ver: '', mine: '', closed: '' };   // kind: ready (Windows, ya descargada) · full (zip entero) · web (recargar)
+function updDo() {
+  const { kind, ver } = UPDST;
+  if (kind === 'ready') { if (S.inVoice) leaveVoice(true); setTimeout(() => NV.updateRestart(), 300); }
+  else if (kind === 'full') updateSteps(ver);
+  else if (kind === 'web') { if (S.inVoice) leaveVoice(true); setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(ver) + location.hash), 300); }
 }
+function updUI() {
+  const { kind, ver, mine } = UPDST;
+  // Botón fijo en la cabecera, al lado de «Invitar»
+  let pill = $('#updPill');
+  if (kind && !pill) { const inv = $('#inviteBtn'); if (inv) { pill = document.createElement('button'); pill.id = 'updPill'; pill.className = 'updpill'; inv.parentNode.insertBefore(pill, inv); pill.onclick = updDo; } }
+  if (pill) { pill.hidden = !kind; pill.innerHTML = `<i></i>${kind === 'full' ? 'Nueva versión' : 'Actualizar'}`; pill.title = kind ? `Velone ${ver} ya está disponible` : ''; }
+  // Barra arriba (una vez por versión; si la cierras queda el botón de la cabecera)
+  if (!kind || UPDST.closed === ver) return;
+  $('#upd')?.remove();
+  const txt = kind === 'ready' ? `✓ Velone <b>${esc(ver)}</b> ya está descargada.${S.inVoice ? ' Reinicia cuando acabe la llamada.' : ''}`
+    : kind === 'web' ? `✨ Hay una versión nueva de Velone: <b>${esc(ver)}</b>.${S.inVoice ? ' Actualiza cuando acabe la llamada.' : ''}`
+    : `Hay una versión nueva de Velone: <b>${esc(ver)}</b>${mine ? ` (tienes la ${esc(mine)})` : ''}.`;
+  const bar = document.createElement('div'); bar.id = 'upd';
+  bar.innerHTML = `<span>${txt}</span><button class="btn" id="updGo">${kind === 'ready' ? 'Reiniciar ahora' : kind === 'web' ? 'Actualizar ahora' : 'Descargar'}</button><button class="ghost" id="updNo">Luego</button>`;
+  document.body.appendChild(bar);
+  $('#updNo').onclick = () => { UPDST.closed = ver; bar.remove(); toast(kind === 'ready' ? 'Se pondrá sola la próxima vez que abras Velone. También puedes pulsar «Actualizar» arriba.' : 'Cuando quieras, pulsa «Actualizar» arriba.'); };
+  $('#updGo').onclick = () => { bar.remove(); updDo(); };
+}
+function updSet(kind, ver, mine) { if (UPDST.kind === kind && UPDST.ver === ver) return updUI(); Object.assign(UPDST, { kind, ver, mine: mine || '' }); updUI(); }
+let updLast = 0;
 async function checkUpdate(manual) {
-  if (!NV.appVersion) return;
-  if (manual) toast('Buscando actualizaciones…');
+  if (NV.native) return;   // la app de iPhone se actualiza desde la tienda
+  updLast = Date.now();
+  if (manual) { toast('Buscando actualizaciones…'); UPDST.closed = ''; }
+  // Web y móvil: basta con recargar
+  if (!NV.appVersion) {
+    try {
+      const j = await (await fetch('descargas/windows.json?t=' + Date.now(), { cache: 'no-store' })).json();
+      if (newerVer(j.version, APP_VER)) { if (manual) closeModal(); updSet('web', j.version); }
+      else if (manual) toast(`Ya tienes la última versión (${APP_VER}).`);
+    } catch (e) { if (manual) toast('No se ha podido comprobar. Mira tu conexión a internet.'); }
+    return;
+  }
+  // Windows: se descarga sola en segundo plano
   if (NV.updateCheck) {
     let r = null; try { r = await NV.updateCheck(); } catch (e) {}
-    if (r && r.status === 'ready') { if (manual) closeModal(); if (updShown !== 'r' + r.version || manual) { updShown = 'r' + r.version; updReadyBar(r.version); } return; }
+    if (r && r.status === 'ready') { if (manual) closeModal(); updSet('ready', r.version); return; }
     if (r && r.status === 'latest') { if (manual) toast(`Ya tienes la última versión (${r.version}).`); return; }
     if (r && r.status === 'error') { if (manual) toast('No se ha podido descargar la actualización. Mira tu conexión a internet.'); return; }
     // status «full»: esta vez hace falta el zip entero (cambió el motor o una pieza interna)
   }
   try {
     const mine = await NV.appVersion();
-    const r = await fetch('https://poty12345.github.io/pandi-app/descargas/windows.json?t=' + Date.now(), { cache: 'no-store' });
-    const j = await r.json();
+    const j = await (await fetch('https://poty12345.github.io/pandi-app/descargas/windows.json?t=' + Date.now(), { cache: 'no-store' })).json();
     if (!newerVer(j.version, mine)) { if (manual) toast(`Ya tienes la última versión (${mine}).`); return; }
-    if (updShown === j.version && !manual) return;
-    updShown = j.version; $('#upd')?.remove(); if (manual) closeModal();
-    const bar = document.createElement('div'); bar.id = 'upd';
-    bar.innerHTML = `<span>Hay una versión nueva de Velone: <b>${esc(j.version)}</b> (tienes la ${esc(mine)}).</span><button class="btn" id="updGo">Descargar</button><button class="ghost" id="updNo">Ahora no</button>`;
-    document.body.appendChild(bar);
-    $('#updNo').onclick = () => bar.remove();
-    $('#updGo').onclick = () => { bar.remove(); updateSteps(j.version); };
+    if (manual) closeModal();
+    updSet('full', j.version, mine);
   } catch (e) { if (manual) toast('No se ha podido comprobar. Mira tu conexión a internet.'); }
 }
-setTimeout(checkUpdate, 8000); setInterval(checkUpdate, 6 * 3600 * 1000);
+// Se mira al abrir, cada 30 minutos y cada vez que vuelves a la ventana (como mucho cada 10 minutos)
+setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 30 * 60 * 1000);
+const updFocus = () => { if (document.visibilityState !== 'hidden' && Date.now() - updLast > 10 * 60 * 1000) checkUpdate(); };
+addEventListener('focus', updFocus); document.addEventListener('visibilitychange', updFocus);
 
 /* ================= Arranque ================= */
 Pool.start(); netChanged(); setAuthMode('login');

@@ -568,6 +568,13 @@ form#send{position:relative}
 .vvol:not(.djvol){justify-content:center}
 .vvol:not(.djvol) output{flex-basis:auto}
 .warnk{color:#ffb35c}.warnk:empty{display:none}
+.updpill{display:inline-flex;align-items:center;gap:7px;margin-right:8px;padding:7px 13px;border-radius:999px;border:0;cursor:pointer;font:700 13px inherit;font-family:inherit;color:#fff;background:linear-gradient(135deg,#2bd47d,#18a865);box-shadow:0 4px 14px rgba(43,212,125,.35);white-space:nowrap}
+.updpill i{width:8px;height:8px;border-radius:50%;background:#fff;animation:updp 1.6s ease-in-out infinite}
+.updpill:hover{filter:brightness(1.08)}
+@keyframes updp{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.45;transform:scale(.7)}}
+@media (max-width:640px){.updpill{padding:6px 10px;font-size:12px;margin-right:6px}}
+.updpill[hidden]{display:none}
+@media (max-width:640px){#upd{left:10px;right:10px;top:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:none;max-width:none}#upd span{flex:1 1 100%}}
 /* Solo versión web: zonas seguras del iPhone (muesca y barra inferior) y teclado */
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 #send{padding-bottom:max(12px,env(safe-area-inset-bottom))}
