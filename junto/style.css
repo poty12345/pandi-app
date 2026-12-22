@@ -40,9 +40,9 @@ main{padding:14px 16px}
 .hero{padding:6px 0 10px}.hero h2{font-size:30px;margin:4px 0;text-transform:uppercase;line-height:1}.hero p{color:var(--muted);margin:6px 0 14px}
 /* Lista de eventos tipo cartel */
 .evlist{margin:14px 0 16px;border-top:1.5px solid var(--line)}
-.evcard{display:flex;align-items:baseline;gap:10px;padding:13px 2px;color:var(--txt);border-bottom:1.5px solid var(--line);background:none;border-radius:0}
+.evcard{display:flex;align-items:center;gap:10px;padding:13px 2px;color:var(--txt);border-bottom:1.5px solid var(--line);background:none;border-radius:0}
 .evcard b{font-family:var(--disp);font-size:21px;text-transform:uppercase;letter-spacing:-.3px;line-height:1.1}
-.evcard small{color:var(--muted);font-size:13px;margin-left:8px}
+.evcard small{display:block;color:var(--muted);font-size:13px;margin-top:3px}
 .evcard .go{margin-left:auto;color:var(--muted);font-size:20px}
 .evcard:active b,.evcard:hover b{color:var(--acc)}
 .evico{display:none}
@@ -89,3 +89,6 @@ main{padding:14px 16px}
 .chips{display:flex;gap:6px;overflow-x:auto;margin:2px 0 4px;padding-bottom:4px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
 .chips button{flex:none;border:1.5px solid var(--line);background:none;color:var(--muted);border-radius:20px;padding:6px 13px;font-weight:600;font-size:13.5px;cursor:pointer}
 .chips .on{background:var(--acc);border-color:var(--acc);color:#121110}
+.evcard small em{font-style:normal;color:var(--acc);font-weight:700}
+.evwhen{color:var(--acc)!important;font-weight:700;font-size:17px;margin:6px 0 0!important}.evhead .evwhen+p{margin-top:2px}
+.evnote{font-size:13px;border-left:3px solid var(--line);padding-left:10px;margin:-4px 0 14px!important}

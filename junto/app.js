@@ -89,11 +89,23 @@ function takeEvents(d) {
   for (const e of d.eventos) {
     if (!e || typeof e.id !== 'string' || !e.name) continue;
     const id = slug(e.id); if (!id) continue;
-    S.events[id] = { id, name: String(e.name).slice(0, 60), city: String(e.city || '').slice(0, 60), place: String(e.place || '').slice(0, 60), cat: CATS[e.cat] ? e.cat : 'festival', fixed: true };
+    S.events[id] = { id, name: String(e.name).slice(0, 60), city: String(e.city || '').slice(0, 60), place: String(e.place || '').slice(0, 60), cat: CATS[e.cat] ? e.cat : 'festival', fixed: true,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') ? e.date : '', end: /^\d{4}-\d{2}-\d{2}$/.test(e.end || '') ? e.end : '', note: String(e.note || '').slice(0, 200) };
   }
   return true;
 }
 takeEvents(window.FR_EVENTS);
+// Fechas del evento: «9 may 2027» o «7–10 jul 2027»
+const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+function evWhen(e) {
+  if (!e.date) return '';
+  const [y, m, d] = e.date.split('-').map(Number);
+  if (!e.end || e.end === e.date) return `${d} ${MES[m - 1]} ${y}`;
+  const [y2, m2, d2] = e.end.split('-').map(Number);
+  return m === m2 && y === y2 ? `${d}–${d2} ${MES[m - 1]} ${y}` : `${d} ${MES[m - 1]} – ${d2} ${MES[m2 - 1]} ${y2}`;
+}
+const today = () => new Date(Date.now() - 864e5).toISOString().slice(0, 10);
+const evPast = e => !!e.date && (e.end || e.date) < today();
 try { takeEvents(JSON.parse(ls.get('fr.events') || 'null')); } catch (e) {}
 fetch(EVENTS_URL, { cache: 'no-cache' }).then(r => r.ok ? r.json() : null).then(d => { if (takeEvents(d)) { ls.set('fr.events', JSON.stringify(d)); if (curView === 'home') schedRender(); } }).catch(() => {});
 
@@ -245,11 +257,11 @@ addEventListener('hashchange', () => { scrollTo(0, 0); route(); });
 
 let homeQ = '', homeCat = '';
 function viewHome() {
-  const q = slug(homeQ).replace(/-/g, ' '), evs = Object.values(S.events).filter(e => (!homeCat || (e.cat || 'otros') === homeCat) && (!q || slug(e.name + ' ' + e.city + ' ' + (e.place || '')).replace(/-/g, ' ').includes(q))).sort((a, b) => (b.fixed ? 1 : 0) - (a.fixed ? 1 : 0) || a.name.localeCompare(b.name));
+  const q = slug(homeQ).replace(/-/g, ' '), evs = Object.values(S.events).filter(e => (!homeCat || (e.cat || 'otros') === homeCat) && (!q || slug(e.name + ' ' + e.city + ' ' + (e.place || '')).replace(/-/g, ' ').includes(q))).filter(e => !evPast(e)).sort((a, b) => (b.date ? 1 : 0) - (a.date ? 1 : 0) || (a.date || '').localeCompare(b.date || '') || (b.fixed ? 1 : 0) - (a.fixed ? 1 : 0) || a.name.localeCompare(b.name));
   $('#view').innerHTML = `<section class="hero"><h2>¿A qué evento vas?</h2><p>Encuentra coche, sitio para dormir o gente con quien ir. Pagáis entre vosotros, sin comisiones.</p>
    <input id="q" class="search" placeholder="Busca festival, equipo, ciudad…" value="${esc(homeQ)}"></section>
    <div class="chips"><button data-cat="" class="${homeCat ? '' : 'on'}">Todo</button>${Object.entries(CATS).map(([k, n]) => `<button data-cat="${k}" class="${homeCat === k ? 'on' : ''}">${n}</button>`).join('')}<button data-cat="otros" class="${homeCat === 'otros' ? 'on' : ''}">Otros</button></div>
-   <div class="evlist">${evs.map(e => `<a class="evcard card" href="#/e/${encodeURIComponent(e.id)}"><span class="evico">${esc(e.name[0])}</span><span><b>${esc(e.name)}</b><small>${esc([e.place, e.city].filter(Boolean).join(' · '))}</small></span><span class="go">›</span></a>`).join('') || '<p class="empty">No hay ningún evento con ese nombre.</p>'}</div>
+   <div class="evlist">${evs.map(e => `<a class="evcard card" href="#/e/${encodeURIComponent(e.id)}"><span class="evico">${esc(e.name[0])}</span><span><b>${esc(e.name)}</b><small>${e.date ? `<em>${esc(evWhen(e))}</em> · ` : ''}${esc([e.place, e.city].filter(Boolean).join(' · '))}</small></span><span class="go">›</span></a>`).join('') || '<p class="empty">No hay ningún evento con ese nombre.</p>'}</div>
    <button class="btn ghost wide" id="newEv">+ Añadir otro evento (concierto, partido…)</button>`;
   const qi = $('#q'); qi.oninput = () => { homeQ = qi.value; const p = qi.selectionStart; viewHome(); const n = $('#q'); n.focus(); n.setSelectionRange(p, p); };
   $('#newEv').onclick = newEventModal;
@@ -295,7 +307,7 @@ function viewEvent(id, tab) {
   const e = S.events[id] || { id, name: id.replace(/-/g, ' '), city: '' }; subEvent(id); if (!TYPES[tab]) tab = 'coche';
   const q = slug(fromQ), all = Object.values(S.lists).filter(l => l.ev === id && !l.closed);
   const ls2 = all.filter(l => l.type === tab && (!q || slug(l.from).includes(q))).sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || b.at - a.at);
-  $('#view').innerHTML = `<a class="back" href="#/">‹ Eventos</a><section class="evhead"><h2>${esc(e.name)}</h2><p>${esc([e.place, e.city].filter(Boolean).join(' · '))}</p></section>
+  $('#view').innerHTML = `<a class="back" href="#/">‹ Eventos</a><section class="evhead"><h2>${esc(e.name)}</h2>${e.date ? `<p class="evwhen">${esc(evWhen(e))}</p>` : ''}<p>${esc([e.place, e.city].filter(Boolean).join(' · '))}</p>${e.note ? `<p class="evnote">${esc(e.note)}</p>` : ''}</section>
    <div class="seg">${Object.entries(TYPES).map(([k, T]) => `<a href="#/e/${encodeURIComponent(id)}/${k}" class="${k === tab ? 'on' : ''}">${T.name}<i>${all.filter(l => l.type === k).length}</i></a>`).join('')}</div>
    ${tab !== 'casa' ? `<input id="from" class="search" placeholder="¿Desde dónde sales? (ciudad)" value="${esc(fromQ)}">` : ''}
    <div class="lists">${ls2.map(l => listCard(l)).join('') || `<p class="empty">${q ? 'Nadie sale desde ahí todavía.' : 'Todavía no hay anuncios aquí.'} Publica tú el primero.</p>`}</div>
@@ -304,7 +316,7 @@ function viewEvent(id, tab) {
   $('#pub').onclick = () => publishModal(id, tab); bindAsk(); wantProfiles(ls2.map(l => l.by));
 }
 function publishModal(evId, type, edit) {
-  const l = edit || { type, from: S.profiles[S.pk]?.city || '', date: '', time: '', seats: type === 'coche' ? 3 : type === 'casa' ? 2 : 1, price: 0, note: '' };
+  const l = edit || { type, from: S.profiles[S.pk]?.city || '', date: S.events[evId]?.date || '', time: '', seats: type === 'coche' ? 3 : type === 'casa' ? 2 : 1, price: 0, note: '' };
   modal(`<h3>${edit ? 'Editar anuncio' : 'Publicar anuncio'}</h3>
    <div class="seg mini">${Object.entries(TYPES).map(([k, T]) => `<button type="button" data-t="${k}" class="${k === l.type ? 'on' : ''}">${T.name}</button>`).join('')}</div>
    <label class="fl" id="fromL">${l.type === 'casa' ? 'Dónde está (zona)' : 'Sales desde (ciudad)'}<input id="pFrom" maxlength="60" value="${esc(l.from)}"></label>
