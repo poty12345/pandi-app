@@ -79,7 +79,7 @@ const nameOf = pk => S.profiles[pk]?.name || S.profiles[pk]?.user || 'Alguien';
 const avatar = (pk, cls = '') => { const n = nameOf(pk), h = parseInt(pk.slice(0, 6), 16) % 360; return `<span class="av ${cls}" style="background:hsl(${h} 65% 48%)">${esc(n[0]?.toUpperCase() || '?')}</span>`; };
 const slug = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 const rid = () => hex(crypto.getRandomValues(new Uint8Array(8)));
-const TYPES = { coche: { ico: '🚗', name: 'Coche', verb: 'plazas en coche', price: '€/plaza' }, casa: { ico: '🏠', name: 'Dormir', verb: 'sitio para dormir', price: '€/noche' }, grupo: { ico: '🙌', name: 'Ir juntos', verb: 'gente para ir', price: '' } };
+const TYPES = { coche: { name: 'Coche', verb: 'plazas en coche', price: '€/plaza' }, casa: { name: 'Dormir', verb: 'sitio para dormir', price: '€/noche' }, grupo: { name: 'Ir juntos', verb: 'gente para ir', price: '' } };
 
 // Festivales conocidos (las fechas las pone cada anuncio: cambian cada año)
 const FEST = [
@@ -263,12 +263,12 @@ function newEventModal() {
 function listCard(l, showEv) {
   const T = TYPES[l.type], st = l.by === S.pk ? 'mine' : reqState(l.by, l.id), n = left(l), ev = S.events[l.ev];
   return `<div class="lcard card ${l.closed ? 'closed' : ''}">
-   <div class="lhead"><a href="#/u/${l.by}" class="who">${avatar(l.by)}<span><b>${esc(nameOf(l.by))}</b><small>${stars(l.by)}</small></span></a><span class="tag">${T.ico} ${T.name}</span></div>
-   ${showEv && ev ? `<p class="lev">🎪 ${esc(ev.name)}</p>` : ''}
-   <p class="lroute">${l.type === 'casa' ? `📍 ${esc(l.from || 'Cerca del evento')}` : `Desde <b>${esc(l.from || '¿?')}</b>`} · ${esc(fmtDate(l.date))}${l.time ? ' · ' + esc(l.time) : ''}</p>
+   <div class="lhead"><a href="#/u/${l.by}" class="who">${avatar(l.by)}<span><b>${esc(nameOf(l.by))}</b><small>${stars(l.by)}</small></span></a><span class="tag">${T.name}</span></div>
+   ${showEv && ev ? `<p class="lev">${esc(ev.name)}</p>` : ''}
+   <p class="lroute">${l.type === 'casa' ? `En <b>${esc(l.from || 'la zona del evento')}</b>` : `Desde <b>${esc(l.from || '¿?')}</b>`} · ${esc(fmtDate(l.date))}${l.time ? ' · ' + esc(l.time) : ''}</p>
    ${l.note ? `<p class="lnote">${esc(l.note)}</p>` : ''}
    <div class="lfoot"><span>${l.type === 'grupo' ? `${l.seats ? `Buscan ${l.seats} persona${l.seats > 1 ? 's' : ''}` : 'Buscan gente'}` : `<b class="price">${l.price ? l.price + ' ' + T.price : 'Gratis'}</b> · ${l.closed ? 'cerrado' : n ? `${n} libre${n > 1 ? 's' : ''}` : 'completo'}`}</span>
-   ${st === 'mine' ? `<a class="btn sm ghost" href="#/mis">Gestionar</a>` : l.closed || (!n && l.type !== 'grupo') ? '' : st === 'req' ? '<span class="pill">Pedida ⏳</span>' : st === 'ok' ? `<a class="btn sm" href="#/chat/${l.by}">Aceptada ✓ · Chat</a>` : st === 'no' ? '<span class="pill no">No aceptada</span>' : `<button class="btn sm" data-ask="${l.key}">${l.type === 'grupo' ? 'Me apunto' : 'Pedir plaza'}</button>`}</div></div>`;
+   ${st === 'mine' ? `<a class="btn sm ghost" href="#/mis">Gestionar</a>` : l.closed || (!n && l.type !== 'grupo') ? '' : st === 'req' ? '<span class="pill">Pedida, esperando respuesta</span>' : st === 'ok' ? `<a class="btn sm" href="#/chat/${l.by}">Te ha aceptado · Chat</a>` : st === 'no' ? '<span class="pill no">No aceptada</span>' : `<button class="btn sm" data-ask="${l.key}">${l.type === 'grupo' ? 'Me apunto' : 'Pedir plaza'}</button>`}</div></div>`;
 }
 function bindAsk() {
   document.querySelectorAll('[data-ask]').forEach(b => b.onclick = () => {
@@ -287,9 +287,9 @@ function viewEvent(id, tab) {
   const q = slug(fromQ), all = Object.values(S.lists).filter(l => l.ev === id && !l.closed);
   const ls2 = all.filter(l => l.type === tab && (!q || slug(l.from).includes(q))).sort((a, b) => (a.date || '9').localeCompare(b.date || '9') || b.at - a.at);
   $('#view').innerHTML = `<a class="back" href="#/">‹ Eventos</a><section class="evhead"><h2>${esc(e.name)}</h2><p>${esc(e.city || '')}</p></section>
-   <div class="seg">${Object.entries(TYPES).map(([k, T]) => `<a href="#/e/${encodeURIComponent(id)}/${k}" class="${k === tab ? 'on' : ''}">${T.ico} ${T.name}<i>${all.filter(l => l.type === k).length}</i></a>`).join('')}</div>
+   <div class="seg">${Object.entries(TYPES).map(([k, T]) => `<a href="#/e/${encodeURIComponent(id)}/${k}" class="${k === tab ? 'on' : ''}">${T.name}<i>${all.filter(l => l.type === k).length}</i></a>`).join('')}</div>
    ${tab !== 'casa' ? `<input id="from" class="search" placeholder="¿Desde dónde sales? (ciudad)" value="${esc(fromQ)}">` : ''}
-   <div class="lists">${ls2.map(l => listCard(l)).join('') || `<p class="empty">${q ? 'Nadie sale desde ahí todavía.' : 'Todavía no hay anuncios aquí.'} ¡Sé el primero!</p>`}</div>
+   <div class="lists">${ls2.map(l => listCard(l)).join('') || `<p class="empty">${q ? 'Nadie sale desde ahí todavía.' : 'Todavía no hay anuncios aquí.'} Publica tú el primero.</p>`}</div>
    <button class="fab" id="pub">+ Publicar</button>`;
   const f = $('#from'); if (f) f.oninput = () => { fromQ = f.value; const p = f.selectionStart; viewEvent(id, tab); const n = $('#from'); n.focus(); n.setSelectionRange(p, p); };
   $('#pub').onclick = () => publishModal(id, tab); bindAsk(); wantProfiles(ls2.map(l => l.by));
@@ -297,7 +297,7 @@ function viewEvent(id, tab) {
 function publishModal(evId, type, edit) {
   const l = edit || { type, from: S.profiles[S.pk]?.city || '', date: '', time: '', seats: type === 'coche' ? 3 : type === 'casa' ? 2 : 1, price: 0, note: '' };
   modal(`<h3>${edit ? 'Editar anuncio' : 'Publicar anuncio'}</h3>
-   <div class="seg mini">${Object.entries(TYPES).map(([k, T]) => `<button type="button" data-t="${k}" class="${k === l.type ? 'on' : ''}">${T.ico} ${T.name}</button>`).join('')}</div>
+   <div class="seg mini">${Object.entries(TYPES).map(([k, T]) => `<button type="button" data-t="${k}" class="${k === l.type ? 'on' : ''}">${T.name}</button>`).join('')}</div>
    <label class="fl" id="fromL">${l.type === 'casa' ? 'Dónde está (zona)' : 'Sales desde (ciudad)'}<input id="pFrom" maxlength="60" value="${esc(l.from)}"></label>
    <div class="row2"><label class="fl">Día<input id="pDate" type="date" value="${esc(l.date)}"></label><label class="fl" id="timeL">Hora<input id="pTime" type="time" value="${esc(l.time)}"></label></div>
    <div class="row2"><label class="fl" id="seatsL">Plazas<input id="pSeats" type="number" min="1" max="20" value="${l.seats}"></label><label class="fl" id="priceL">Precio (${TYPES[l.type].price || '€'})<input id="pPrice" type="number" min="0" max="999" step="0.5" value="${l.price}"></label></div>
@@ -332,7 +332,7 @@ function viewMine() {
 function viewChats() {
   const cs = Object.values(S.chats).filter(c => c.msgs.length).sort((a, b) => b.msgs[b.msgs.length - 1].at - a.msgs[a.msgs.length - 1].at);
   $('#view').innerHTML = `<h2 class="ttl">Mensajes</h2>${cs.map(c => { const m = c.msgs[c.msgs.length - 1], u = unreadOf(c);
-    return `<a class="crow card" href="#/chat/${c.pk}">${avatar(c.pk)}<span><b>${esc(nameOf(c.pk))}</b><small>${m.mine ? 'Tú: ' : ''}${esc(m.t === 'req' ? '📩 Petición de plaza' : m.t === 'ok' ? '✅ Plaza aceptada' : m.t === 'no' ? 'Plaza no aceptada' : m.text).slice(0, 60)}</small></span><span class="cmeta"><small>${fmtTime(m.at)}</small>${u ? `<i>${u}</i>` : ''}</span></a>`; }).join('') || '<p class="empty">Aquí verás las peticiones de plaza y tus chats.</p>'}`;
+    return `<a class="crow card" href="#/chat/${c.pk}">${avatar(c.pk)}<span><b>${esc(nameOf(c.pk))}</b><small>${m.mine ? 'Tú: ' : ''}${esc(m.t === 'req' ? 'Petición de plaza' : m.t === 'ok' ? 'Plaza aceptada' : m.t === 'no' ? 'Plaza no aceptada' : m.text).slice(0, 60)}</small></span><span class="cmeta"><small>${fmtTime(m.at)}</small>${u ? `<i>${u}</i>` : ''}</span></a>`; }).join('') || '<p class="empty">Aquí verás las peticiones de plaza y tus chats.</p>'}`;
 }
 function viewChat(pk) {
   if (!/^[0-9a-f]{64}$/.test(pk)) return (location.hash = '#/msgs');
@@ -340,7 +340,7 @@ function viewChat(pk) {
   if (c.msgs.length) { S.read[pk] = c.msgs[c.msgs.length - 1].at; ls.set('fr.read', JSON.stringify(S.read)); badge(); }
   const draft = $('#chatIn')?.value || '', focused = document.activeElement?.id === 'chatIn';
   const accepted = c.msgs.some(m => m.t === 'ok'), rated = Object.values(S.rates[pk] || {}).some(r => r.by === S.pk);
-  $('#view').innerHTML = `<a class="back" href="#/msgs">‹ Mensajes</a><div class="chathead"><a href="#/u/${pk}" class="who">${avatar(pk)}<span><b>${esc(nameOf(pk))}</b><small>${stars(pk)}</small></span></a>${accepted ? `<button class="btn sm ghost" id="rate">${rated ? 'Cambiar valoración' : '★ Valorar'}</button>` : ''}</div>
+  $('#view').innerHTML = `<a class="back" href="#/msgs">‹ Mensajes</a><div class="chathead"><a href="#/u/${pk}" class="who">${avatar(pk)}<span><b>${esc(nameOf(pk))}</b><small>${stars(pk)}</small></span></a>${accepted ? `<button class="btn sm ghost" id="rate">${rated ? 'Cambiar valoración' : 'Valorar'}</button>` : ''}</div>
    <div class="msgs" id="msgs">${c.msgs.map(m => msgHtml(pk, m)).join('') || '<p class="empty">Escribe para empezar.</p>'}</div>
    <form class="composer" id="chatF"><input id="chatIn" maxlength="1000" placeholder="Escribe un mensaje…" autocomplete="off" value="${esc(draft)}"><button class="btn">Enviar</button></form>`;
   const box = $('#msgs'); box.scrollTop = box.scrollHeight; if (focused) $('#chatIn').focus();
@@ -351,13 +351,13 @@ function viewChat(pk) {
 function msgHtml(pk, m) {
   if (m.t === 'msg') return `<div class="msg ${m.mine ? 'me' : ''}"><p>${esc(m.text)}</p><small>${fmtTime(m.at)}</small></div>`;
   const l = S.lists[(m.mine ? pk : S.pk) + ':' + m.lid] || S.lists[(m.mine ? S.pk : pk) + ':' + m.lid], T = l ? TYPES[l.type] : null, ev = l ? S.events[l.ev] : null;
-  const what = l ? `${T.ico} ${T.name}${ev ? ' · ' + esc(ev.name) : ''} · ${esc(fmtDate(l.date))}` : 'un anuncio';
+  const what = l ? `${T.name}${ev ? ' · ' + esc(ev.name) : ''} · ${esc(fmtDate(l.date))}` : 'un anuncio';
   if (m.t === 'req') {
     const answered = S.chats[pk].msgs.some(x => x.lid === m.lid && (x.t === 'ok' || x.t === 'no') && x.at >= m.at);
-    return `<div class="msg sys ${m.mine ? 'me' : ''}"><p class="reqline">📩 ${m.mine ? 'Has pedido' : `<b>${esc(nameOf(pk))}</b> pide`} plaza en ${what}</p>${m.text ? `<p>${esc(m.text)}</p>` : ''}
+    return `<div class="msg sys ${m.mine ? 'me' : ''}"><p class="reqline">${m.mine ? 'Has pedido' : `<b>${esc(nameOf(pk))}</b> pide`} plaza en ${what}</p>${m.text ? `<p>${esc(m.text)}</p>` : ''}
      ${!m.mine && !answered && l && l.by === S.pk ? `<div class="row"><button class="btn sm ghost" data-acc="${esc(m.lid)}" data-yes="0">Rechazar</button><button class="btn sm" data-acc="${esc(m.lid)}" data-yes="1">Aceptar</button></div>` : ''}<small>${fmtTime(m.at)}</small></div>`;
   }
-  return `<div class="msg sys ${m.mine ? 'me' : ''}"><p class="reqline">${m.t === 'ok' ? `✅ ${m.mine ? 'Has aceptado' : 'Te ha aceptado'} en ${what}. Quedad por aquí y pagad al veros.` : `${m.mine ? 'Has rechazado' : 'No te ha aceptado'} la petición de ${what}.`}</p><small>${fmtTime(m.at)}</small></div>`;
+  return `<div class="msg sys ${m.mine ? 'me' : ''}"><p class="reqline">${m.t === 'ok' ? `${m.mine ? 'Has aceptado' : 'Te ha aceptado'} en ${what}. Quedad por aquí y pagad al veros.` : `${m.mine ? 'Has rechazado' : 'No te ha aceptado'} la petición de ${what}.`}</p><small>${fmtTime(m.at)}</small></div>`;
 }
 async function answerReq(pk, lid, yes) {
   const l = S.lists[S.pk + ':' + lid]; if (!l) return toast('No encuentro ese anuncio. Espera un momento y vuelve a probar.');
