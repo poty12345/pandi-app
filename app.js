@@ -317,7 +317,7 @@ function subGroup(g) {
   setTimeout(() => { if (!g.loaded) { g.loaded = true; afterLoad(g); } }, 6000);
   Pool.sub('e' + g.gid.slice(0, 12), [{ kinds: [K_EPH], '#n': [g.gid], since: Math.floor(Date.now() / 1000) - 5 }], async ev => {
     const d = await unseal(g.key, ev.content);
-    if (d && d.t === 'pres' && ev.pubkey !== S.pk) { const old = g.peers[ev.pubkey]; if (!old || Date.now() - old.at > 60000 || old.voice !== (typeof d.voice === 'string' ? d.voice : null) || old.vs !== (typeof d.vs === 'string' ? d.vs : null)) presReply(g); g.peers[ev.pubkey] = { cid: d.cid, typing: !!d.typing, voice: typeof d.voice === 'string' ? d.voice : null, vs: typeof d.vs === 'string' ? d.vs : null, mu: !!d.mu, df: !!d.df, ai: d.ai === true, at: Date.now() }; schedRender(); if (S.inVoice) vReconcile(); }
+    if (d && d.t === 'pres' && ev.pubkey !== S.pk) { const old = g.peers[ev.pubkey]; if (!old || Date.now() - old.at > 60000 || old.voice !== (typeof d.voice === 'string' ? d.voice : null) || old.vs !== (typeof d.vs === 'string' ? d.vs : null)) presReply(g); g.peers[ev.pubkey] = { cid: d.cid, typing: !!d.typing, voice: typeof d.voice === 'string' ? d.voice : null, vs: typeof d.vs === 'string' ? d.vs : null, mu: !!d.mu, df: !!d.df, ai: d.ai === true, yt: d.yt === true, at: Date.now() }; schedRender(); if (S.inVoice) vReconcile(); }
     else if (d && d.t === 'rtc' && d.to === S.pk && ev.pubkey !== S.pk) vOnSignal(g, ev.pubkey, d, ev.created_at);
   });
 }
@@ -350,6 +350,8 @@ function handleGroupEvent(g, ev, d) {
       const ask = typeof d.ask === 'string' ? txt(d.ask, 64) : '';
       arr.push({ id: ev.id, pk, text: txt(d.text, 2000), ms, ai: d.ai === true, bot: d.bot === 'dj', ask });
       if (ask && ask === S.pk && pk !== S.pk) aiHelp(g, cid, ev.id, ms);
+      if (d.ytq === S.pk && pk !== S.pk && typeof d.vc === 'string') ytHelp(g, cid, ev.id, pk, txt(d.text, 300), txt(d.vc, 24), ms);
+      if (d.bot === 'dj' && YTQ.wait && YTQ.wait.cid === cid && ms >= YTQ.wait.at - 2000) YTQ.wait = null;
       if (NV.notify && pk !== S.pk && document.hidden && Date.now() - ms < 60000 && !BLOCK.has(pk) && !banned(g, pk) && g.loaded) {
         const who = d.ai === true ? 'Pandi IA' : d.bot === 'dj' ? 'DJ Pandi' : nameOf(pk);
         NV.notify({ title: `${who} · ${g.name || 'Pandi'}`, body: clean(txt(d.text, 2000)).slice(0, 140), extra: { gid: g.gid, cid } });
@@ -537,7 +539,7 @@ function closeModal() { $('#ov').classList.remove('show'); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#ov').classList.contains('show') && $('#mNo')) closeModal(); });
 function newServerModal(tab = 'new') {
   modal(`<div class="tabs"><button id="tNew" class="${tab === 'new' ? 'on' : ''}">Crear pandilla</button><button id="tJoin" class="${tab === 'join' ? 'on' : ''}">Unirme</button></div>
- ${tab === 'new' ? `<h2>Crea una pandilla</h2><p>Un espacio para tu grupo, con canales de texto y de voz. Trae a DJ Pandi, el bot de música: escribe /play y un enlace de YouTube.</p><input id="srvName" maxlength="40" placeholder="Nombre de la pandilla, por ejemplo Los del insti">
+ ${tab === 'new' ? `<h2>Crea una pandilla</h2><p>Un espacio para tu grupo, con canales de texto y de voz. Trae a DJ Pandi, el bot de música: escribe /play y el nombre de una canción.</p><input id="srvName" maxlength="40" placeholder="Nombre de la pandilla, por ejemplo Los del insti">
  <label class="chk aiopt"><input type="checkbox" id="srvAI" checked><span><b>Añadir un chat con IA</b><br><small>Un canal donde cualquiera de la pandilla le pregunta cosas a una IA. Gratis y sin iniciar sesión en ninguna web.</small></span></label>`
     : `<h2>Únete a una pandilla</h2><p>Pide el código a alguien que ya esté dentro.</p><input id="joinCode" maxlength="16" placeholder="XXXX-XXXX-XXXX" style="text-transform:uppercase;letter-spacing:2px">`}
  <div class="err" id="mErr"></div><div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn" id="mOk">${tab === 'new' ? 'Crear' : 'Unirme'}</button></div>`);
@@ -810,7 +812,7 @@ async function pushPresence(typing = false, only) {
   const list = only ? [only] : [G(), vGroup()].filter((g, i, a) => g && a.indexOf(g) === i);
   for (const g of list) {
     const here = g.gid === S.sid, inv = S.inVoice && S.inVoice.sid === g.gid;
-    const ev = await sign(K_EPH, [['n', g.gid]], await seal(g.key, { t: 'pres', cid: here ? S.cid : null, typing: here && typing, voice: inv ? S.inVoice.cid : null, vs: inv ? V.vs : null, mu: inv && V.muted, df: inv && V.deaf, ai: AI.host }));
+    const ev = await sign(K_EPH, [['n', g.gid]], await seal(g.key, { t: 'pres', cid: here ? S.cid : null, typing: here && typing, voice: inv ? S.inVoice.cid : null, vs: inv ? V.vs : null, mu: inv && V.muted, df: inv && V.deaf, ai: AI.host, yt: !!NV.ytSearchHtml }));
     Pool.publish(ev);
   }
 }
@@ -886,9 +888,10 @@ const HEADOFF = HEAD.replace('</svg>', '<path d="M3 3l18 18"/></svg>');
 const HANG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-3.2 0-6.2.8-8.8 2.3-.8.5-1.2 1.4-1 2.3l.4 1.7c.2.8 1 1.3 1.8 1.2l3-.5c.8-.1 1.4-.8 1.4-1.6v-1.7a12 12 0 0 1 6.4 0v1.7c0 .8.6 1.5 1.4 1.6l3 .5c.8.1 1.6-.4 1.8-1.2l.4-1.7c.2-.9-.2-1.8-1-2.3C18.2 9.8 15.2 9 12 9z"/></svg>';
 const V = { stream: null, raw: null, nsNodes: null, ns: ['off', 'normal', 'max'].includes(ls.get('nido.ns')) ? ls.get('nido.ns') : 'max', drag: false, peers: {}, muted: false, deaf: false, vs: null, mic: ls.get('nido.mic') || '', out: ls.get('nido.out') || '', ac: null, an: {}, talk: {}, lvl: 0, devs: { in: [], out: [] }, bye: null, joining: false };
 // Volumen de cada amigo (0 a 2 = 0 % a 200 %) y silencio solo para ti
-const uvol = pk => { const r = ls.get('nido.uv.' + pk), v = +r; return r !== null && isFinite(v) ? Math.min(2, Math.max(0, v)) : 1; };
+const uvol = pk => { const r = ls.get('nido.uv.' + pk), v = +r; return r !== null && isFinite(v) ? Math.min(1, Math.max(0, v)) : 1; };
 const umuted = pk => ls.get('nido.um.' + pk) === '1';
-function vPeerGain(pk) { return V.deaf || BLOCK.has(pk) || umuted(pk) ? 0 : uvol(pk); }
+const uboost = pk => ls.get('nido.ub.' + pk) === '1' || (+ls.get('nido.uv.' + pk) > 1.05);   // amplificar x2 (los que lo tenían por encima del 100 % siguen amplificados)
+function vPeerGain(pk) { return V.deaf || BLOCK.has(pk) || umuted(pk) ? 0 : uvol(pk) * (uboost(pk) ? 2 : 1); }
 function vApplyVol(pk) {
   const P = V.peers[pk]; if (!P) return;
   const v = vPeerGain(pk);
@@ -1229,18 +1232,18 @@ function renderVoice() {
   if (!c) { vSig = ''; box.innerHTML = `<div class="hello empty"><span class="bigico">${SPK.replace(/16/g, '34')}</span><h2>${voiceChans(g).length ? 'Elige una sala de voz' : 'Aún no hay salas de voz'}</h2><p>Las salas de voz sirven para hablar mientras jugáis, sin salir de Pandi.</p>${voiceChans(g).length ? '' : '<button class="btn" id="addChan" data-k="voice">Crear la primera sala</button>'}</div>`; return; }
   const ppl = voiceIn()[c.id] || [], mine = S.inVoice?.cid === c.id && S.inVoice?.sid === S.sid;
   const peerInfo = pk => pk === S.pk ? { mu: V.muted, df: V.deaf } : (g.peers[pk] || {});
-  const sig = JSON.stringify([c.id, c.name, ppl, mine, V.joining, V.muted, V.deaf, ppl.map(pk => [nameOf(pk), S.profiles[pk]?.avatar?.length, peerInfo(pk).mu, peerInfo(pk).df]), V.devs.in.length, V.devs.out.length, V.mic, V.out, V.ns, ppl.map(pk => [uvol(pk), umuted(pk)]), KEYS, g.dj?.vc, g.dj?.cur?.uid, g.dj?.paused, (g.dj?.queue || []).length, S.djVer, !!YTX.f]);
+  const sig = JSON.stringify([c.id, c.name, ppl, mine, V.joining, V.muted, V.deaf, ppl.map(pk => [nameOf(pk), S.profiles[pk]?.avatar?.length, peerInfo(pk).mu, peerInfo(pk).df]), V.devs.in.length, V.devs.out.length, V.mic, V.out, V.ns, ppl.map(pk => [uvol(pk), umuted(pk), uboost(pk)]), S.vol, KEYS, g.dj?.vc, g.dj?.cur?.uid, g.dj?.paused, (g.dj?.queue || []).length, S.djVer, !!YTX.f]);
   if (sig === vSig && box.querySelector('.vstage')) { vLive(); return; }
   if (V.drag && box.querySelector('.vstage')) { vLive(); return; }   // no repintar mientras mueves una barra de volumen
   vSig = sig;
   const tile = pk => { const p = peerInfo(pk); return `<div class="vt" data-vpk="${esc(pk)}">${av(pk)}<b>${esc(nameOf(pk))}${pk === S.pk ? ' (tú)' : ''}</b>${p.df ? `<i title="Ensordecido">${HEADOFF}</i>` : p.mu ? `<i title="Silenciado">${MICOFF}</i>` : ''}<small class="vst"></small>
-   ${mine && pk !== S.pk ? `<div class="vvol ${umuted(pk) ? 'muted' : ''}"><button class="vmu" data-um="${esc(pk)}" title="${umuted(pk) ? 'Volver a oír' : 'Silenciar'} a ${esc(nameOf(pk))} solo para ti" aria-label="${umuted(pk) ? 'Volver a oír' : 'Silenciar'} a ${esc(nameOf(pk))}">${umuted(pk) ? HEADOFF : SPK}</button><input type="range" min="0" max="200" step="5" value="${Math.round(uvol(pk) * 100)}" data-uv="${esc(pk)}" aria-label="Volumen de ${esc(nameOf(pk))}"><output data-uvl="${esc(pk)}" title="Doble clic: volver al 100 %">${Math.round(uvol(pk) * 100)} %</output></div>` : ''}</div>`; };
+   ${mine && pk !== S.pk ? `<div class="vvol ${umuted(pk) ? 'muted' : ''}"><button class="vmu" data-um="${esc(pk)}" title="${umuted(pk) ? 'Volver a oír' : 'Silenciar'} a ${esc(nameOf(pk))} solo para ti" aria-label="${umuted(pk) ? 'Volver a oír' : 'Silenciar'} a ${esc(nameOf(pk))}">${umuted(pk) ? HEADOFF : SPK}</button><input type="range" min="0" max="100" step="5" value="${Math.round(uvol(pk) * 100)}" data-uv="${esc(pk)}" style="--p:${Math.round(uvol(pk) * 100)}%" aria-label="Volumen de ${esc(nameOf(pk))}"><button class="vboost ${uboost(pk) ? 'on' : ''}" data-ub="${esc(pk)}" title="Amplificar al doble si ${esc(nameOf(pk))} se oye bajo" aria-pressed="${uboost(pk)}">×2</button><output data-uvl="${esc(pk)}" title="Doble clic: volver al 100 %">${Math.round(uvol(pk) * 100)} %${uboost(pk) ? ' · amplificado' : ''}</output></div>` : ''}</div>`; };
   const opt = (list, cur, def) => `<option value="">${def}</option>` + list.filter(d => d.deviceId && d.deviceId !== 'default').map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === cur ? 'selected' : ''}>${esc(d.label || 'Dispositivo')}</option>`).join('');
   box.innerHTML = `<div class="vstage">
   <div class="vcard"><div class="vhead"><span class="vico">${SPK.replace(/16/g, '34')}</span><div><h2>${esc(c.name)}</h2>
    <p>${ppl.length ? (ppl.length === 1 ? '1 persona en la llamada' : ppl.length + ' personas en la llamada') : 'Nadie en la llamada todavía'}</p></div></div>
    <div class="vgrid">${ppl.map(tile).join('') || '<p class="vempty">Entra tú primero y avisa a tus amigos.</p>'}</div>
-   ${djVoiceCard(g, c.id) || (mine ? '<p class="note djtip">🎵 Pon música para todos: escribe <code>/play</code> y un enlace de YouTube en el chat.</p>' : '')}
+   ${djVoiceCard(g, c.id) || (mine ? '<p class="note djtip">🎵 Pon música para todos: escribe <code>/play</code> y el nombre de una canción (o un enlace de YouTube) en el chat.</p>' : '')}
    <div class="vbtns">${mine ? `<button class="vround ${V.muted || V.deaf ? 'off' : ''}" id="vMute" title="Silenciar (${esc(keyText(KEYS.mute))})">${V.muted || V.deaf ? MICOFF : MIC}<span>${V.muted || V.deaf ? 'Activar micro' : 'Silenciar'}</span></button>
      <button class="vround ${V.deaf ? 'off' : ''}" id="vDeaf" title="Ensordecer (${esc(keyText(KEYS.deaf))})">${V.deaf ? HEADOFF : HEAD}<span>${V.deaf ? 'Oír' : 'Ensordecer'}</span></button>
      <button class="vround hang" id="vLeave" title="Salir de la llamada">${HANG}<span>Salir</span></button>`
@@ -1263,7 +1266,14 @@ function renderVoice() {
   if (!V.devs.in.length) vDevices().then(() => { if (V.devs.in.length) { vSig = ''; if (S.view === 'voice') renderVoice(); } });
   $('#vMic').onchange = e => vSetMic(e.target.value);
   $('#vOut').onchange = e => vSetOut(e.target.value);
-  const setUv = (pk, pct) => { ls.set('nido.uv.' + pk, String(pct / 100)); const o = box.querySelector(`[data-uvl="${CSS.escape(pk)}"]`); if (o) o.textContent = pct + ' %'; vApplyVol(pk); };
+  const setUv = (pk, pct) => {
+    if (+ls.get('nido.uv.' + pk) > 1.05) ls.set('nido.ub.' + pk, '1');
+    ls.set('nido.uv.' + pk, String(pct / 100));
+    const o = box.querySelector(`[data-uvl="${CSS.escape(pk)}"]`), r = box.querySelector(`[data-uv="${CSS.escape(pk)}"]`);
+    if (o) o.textContent = pct + ' %' + (uboost(pk) ? ' · amplificado' : ''); if (r) r.style.setProperty('--p', pct + '%');
+    vApplyVol(pk);
+  };
+  box.querySelectorAll('[data-ub]').forEach(b => b.onclick = () => { const pk = b.dataset.ub, on = !uboost(pk); if (+ls.get('nido.uv.' + pk) > 1) ls.set('nido.uv.' + pk, '1'); ls.set('nido.ub.' + pk, on ? '1' : '0'); vApplyVol(pk); vSig = ''; renderVoice(); toast(on ? `${nameOf(pk)} se oirá al doble de alto` : `${nameOf(pk)} vuelve a su volumen normal`); });
   box.querySelectorAll('[data-uv]').forEach(r => {
     r.oninput = () => setUv(r.dataset.uv, Math.round(+r.value));
     r.onpointerdown = () => { V.drag = true; };
@@ -1272,6 +1282,9 @@ function renderVoice() {
   box.querySelectorAll('[data-uvl]').forEach(o => o.ondblclick = () => { const pk = o.dataset.uvl, r = box.querySelector(`[data-uv="${CSS.escape(pk)}"]`); if (r) r.value = 100; setUv(pk, 100); });
   box.querySelectorAll('[data-um]').forEach(b => b.onclick = () => { const pk = b.dataset.um; ls.set('nido.um.' + pk, umuted(pk) ? '0' : '1'); vApplyVol(pk); vSig = ''; renderVoice(); });
   $('#vNS').onchange = e => vSetNS(e.target.value);
+  const dv = $('#djVol');
+  if (dv) { dv.onpointerdown = () => { V.drag = true; }; dv.onchange = () => { V.drag = false; };
+    dv.oninput = () => { const n = Math.round(+dv.value); S.vol = n / 100; ls.set('nido.vol', S.vol); dv.style.setProperty('--p', n + '%'); $('#djVolL').textContent = n + ' %'; ytVolume(); }; }
   vLive();
 }
 // Barra pequeña en la columna izquierda mientras estás en una llamada
@@ -1481,7 +1494,7 @@ function renderAI0() {
 const YT_DEF = 'Canción de YouTube';
 const DJ_ICON = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9 18V5l11-2v13" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>';
 const DJ_CMDS = [
-  ['/play', '<enlace de YouTube>', 'Pone la canción en tu sala de voz (o la añade a la cola)'],
+  ['/play', '<nombre o enlace>', 'Busca la canción en YouTube y la pone en tu sala de voz (o la añade a la cola)'],
   ['/pause', '', 'Pausa la música'],
   ['/resume', '', 'Sigue con la música pausada'],
   ['/skip', '', 'Pasa a la siguiente canción de la cola'],
@@ -1506,6 +1519,52 @@ function ytVid(v) {
   const m = v.match(/(?:youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/);
   return m ? m[1] : /^[\w-]{11}$/.test(v) ? v : '';
 }
+// Buscar una canción por su nombre en YouTube (desde Windows o la app del iPhone)
+function ytParse(html) {
+  const out = [], seen = new Set();
+  const i = html.indexOf('ytInitialData'), j = i < 0 ? -1 : html.indexOf('{', i);
+  let data = null;
+  if (j >= 0) { const k = html.indexOf(';</script>', j); try { data = JSON.parse(html.slice(j, k)); } catch (e) {} }
+  const dur = t => { if (!t) return 0; const p = String(t).split(':').map(Number); return p.some(isNaN) ? 0 : p.reduce((a, b) => a * 60 + b, 0); };
+  const walk = (o, depth) => {
+    if (!o || typeof o !== 'object' || depth > 40 || out.length >= 8) return;
+    const v = o.videoRenderer;
+    if (v && /^[\w-]{11}$/.test(v.videoId || '') && !seen.has(v.videoId)) {
+      seen.add(v.videoId);
+      const title = (v.title?.runs || []).map(r => r.text).join('') || v.title?.simpleText || '';
+      const len = v.lengthText?.simpleText || '';
+      if (len) out.push({ vid: v.videoId, title: title.slice(0, 120), dur: dur(len) });   // sin duración = directo: se salta
+      return;
+    }
+    for (const k in o) walk(o[k], depth + 1);
+  };
+  if (data) walk(data, 0);
+  if (!out.length) for (const m of html.matchAll(/"videoRenderer":\{"videoId":"([\w-]{11})"/g)) { if (!seen.has(m[1])) { seen.add(m[1]); out.push({ vid: m[1], title: '', dur: 0 }); } if (out.length >= 3) break; }
+  return out;
+}
+async function ytFind(q) {
+  if (!NV.ytSearchHtml) return null;
+  const html = await NV.ytSearchHtml(q);
+  return ytParse(String(html || ''))[0] || null;
+}
+const YTQ = { done: new Set(), wait: null };
+// Quién busca por los que usan la web: el ordenador conectado que pueda, de clave más baja (todos eligen el mismo)
+function ytHelper(g) { return livePeers(g).filter(([pk, p]) => p.yt && !BLOCK.has(pk)).map(([pk]) => pk).sort()[0] || ''; }
+// Pone (o encola) una canción en la sala de voz «vc»
+async function djQueueTrack(g, cid, tr, vc, who) {
+  const now = !g.dj?.cur, qlen = (g.dj?.queue || []).length;
+  await djWrite(g, x => now || !x.cur ? { ...startTrack(x, tr), vc } : { ...x, vc, queue: [...(x.queue || []), tr].slice(-30) });
+  const vcName = '🔊 ' + (g.chans[vc]?.name || 'sala de voz');
+  await djSay(g, cid, now ? `▶ Sonando en ${vcName}: **{{${tr.uid}}}** · la ha puesto @${who}` : `➕ Añadida a la cola (${qlen + 1}ª): **{{${tr.uid}}}**`);
+}
+// Este ordenador busca la canción que ha pedido alguien desde la web
+function ytHelp(g, cid, id, pk, text, vc, ms) {
+  if (!NV.ytSearchHtml || YTQ.done.has(id) || Date.now() - ms > 60000 || BLOCK.has(pk) || banned(g, pk)) return;
+  YTQ.done.add(id);
+  const q = text.replace(/^\/\S+\s*/, '').trim(); if (!q) return;
+  ytFind(q).then(r => r ? djQueueTrack(g, cid, { uid: uidGen(), kind: 'yt', vid: r.vid, title: r.title || YT_DEF, dur: r.dur || 0, by: pk }, vc, nameOf(pk))
+    : djSay(g, cid, `No he encontrado «${q.slice(0, 80)}» en YouTube. Prueba con otro nombre o pega el enlace.`)).catch(() => {});
+}
 async function djWrite(g, fn) {
   const cur = g.dj || { queue: [] }; const next = fn({ queue: [], ...JSON.parse(JSON.stringify(cur)) });
   if (next) await postGroup(g, { t: 'dj', state: next });
@@ -1529,7 +1588,7 @@ async function djCommand(g, cid, text) {
   if (cmd === 'help') { djPrivate(g, cid, djHelpText()); return true; }
   if (cmd === 'queue') {
     const q = d.queue || [];
-    djPrivate(g, cid, !d.cur ? 'No está sonando nada. Pon algo con `/play <enlace>`.' :
+    djPrivate(g, cid, !d.cur ? 'No está sonando nada. Pon algo con `/play <nombre o enlace>`.' :
       `${d.paused ? '⏸ En pausa' : '▶ Sonando'} en ${vcName(d.vc)}: **${djTitle(g, d.cur.uid)}** (${fmt(elapsed(d))}${d.cur.dur ? ' / ' + fmt(d.cur.dur) : ''})` +
       (q.length ? '\n' + q.map((t, i) => `${i + 1}. ${djTitle(g, t.uid)}`).join('\n') : '\nLa cola está vacía.'));
     return true;
@@ -1543,16 +1602,31 @@ async function djCommand(g, cid, text) {
   if (!inHere) { djPrivate(g, cid, 'Primero entra en una sala de voz de esta pandilla: DJ Pandi pone la música en la llamada en la que estés.'); return true; }
   if (playingElsewhere && cmd !== 'play') { djPrivate(g, cid, `DJ Pandi está ahora en ${vcName(d.vc)}. Entra ahí para manejarlo.`); return true; }
   if (cmd === 'play') {
-    const vid = ytVid(arg);
-    if (!vid) { djPrivate(g, cid, 'Pon un enlace de YouTube detrás del comando, por ejemplo: `/play https://youtu.be/…`'); return true; }
+    if (!arg) { djPrivate(g, cid, 'Escribe el nombre de la canción o pega un enlace de YouTube, por ejemplo: `/play bad bunny monaco` o `/play https://youtu.be/…`'); return true; }
     if (playingElsewhere) { djPrivate(g, cid, `DJ Pandi ya está poniendo música en ${vcName(d.vc)}. Entra ahí o usa \`/stop\` desde esa sala.`); return true; }
+    let vid = ytVid(arg), title = YT_DEF, dur = 0;
+    if (!vid && /^https?:\/\//i.test(arg)) { djPrivate(g, cid, 'Ese enlace no es de YouTube. Pega uno de YouTube o escribe el nombre de la canción.'); return true; }
+    if (!vid && !NV.ytSearchHtml) {
+      // En la web no se puede buscar en YouTube: se lo pide al ordenador de un amigo con Pandi para Windows
+      const helper = ytHelper(g);
+      if (!helper) { djPrivate(g, cid, 'Desde la web solo puedo buscar por nombre si hay alguien de la pandilla con Pandi abierto en Windows. Pega el enlace de YouTube: `/play https://youtu.be/…`'); return true; }
+      YTQ.wait = { cid, at: Date.now() };
+      djPrivate(g, cid, `🔎 Buscando «${arg.slice(0, 80)}»…`);
+      await postGroup(g, { t: 'msg', cid, text: text.slice(0, 300), ytq: helper, vc: inHere });
+      setTimeout(() => { if (YTQ.wait && Date.now() - YTQ.wait.at >= 19000) { YTQ.wait = null; djPrivate(g, cid, 'No ha llegado respuesta de la búsqueda. Prueba otra vez o pega el enlace de YouTube.'); } }, 20000);
+      return true;
+    }
+    if (!vid) {
+      djPrivate(g, cid, `🔎 Buscando «${arg.slice(0, 80)}»…`);
+      let r = null; try { r = await ytFind(arg); } catch (e) {}
+      if (!r) { djPrivate(g, cid, `No he encontrado «${arg.slice(0, 80)}» en YouTube. Prueba con otro nombre o pega el enlace.`); return true; }
+      vid = r.vid; title = r.title || YT_DEF; dur = r.dur || 0;
+    }
     await postGroup(g, { t: 'msg', cid, text: text.slice(0, 300) });
-    const tr = { uid: uidGen(), kind: 'yt', vid, title: YT_DEF, dur: 0, by: S.pk }, now = !d.cur;
-    await djWrite(g, x => now || !x.cur ? { ...startTrack(x, tr), vc: inHere } : { ...x, vc: inHere, queue: [...(x.queue || []), tr].slice(-30) });
-    await djSay(g, cid, now ? `▶ Sonando en ${vcName(inHere)}: **{{${tr.uid}}}** · la ha puesto @${S.user}` : `➕ Añadida a la cola (${(d.queue || []).length + 1}ª): **{{${tr.uid}}}**`);
+    await djQueueTrack(g, cid, { uid: uidGen(), kind: 'yt', vid, title, dur, by: S.pk }, inHere, S.user);
     return true;
   }
-  if (!d.cur) { djPrivate(g, cid, 'No está sonando nada. Pon algo con `/play <enlace>`.'); return true; }
+  if (!d.cur) { djPrivate(g, cid, 'No está sonando nada. Pon algo con `/play <nombre o enlace>`.'); return true; }
   await postGroup(g, { t: 'msg', cid, text: '/' + cmd });
   if (cmd === 'pause') {
     if (d.paused) { djPrivate(g, cid, 'Ya está en pausa. Usa `/resume` para seguir.'); return true; }
@@ -1651,10 +1725,13 @@ function ytPlace() {
   const b = YTX.box; if (!b) return;
   if (!YTX.f) { b.hidden = true; return; }
   b.hidden = false;
-  const slot = S.view === 'voice' && $('#ytSlot'), r = slot && slot.getBoundingClientRect();
-  if (r && r.width) { b.className = ''; Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); }
-  else { b.className = 'ytmini'; Object.assign(b.style, { left: '', top: '', width: '', height: '' }); }
-  b.classList.toggle('tap', YTX.state !== 1 && Date.now() - YTX.made > 3500);
+  // El vídeo no se ve: solo se oye. Si el navegador no deja que empiece solo (iPhone), se enseña pequeño para tocarlo una vez.
+  const tap = YTX.state !== 1 && Date.now() - YTX.made > 3500;
+  const slot = $('#ytSlot'); if (slot) slot.classList.toggle('show', tap && S.view === 'voice');
+  if (!tap) { b.className = 'ythide'; Object.assign(b.style, { left: '', top: '', width: '', height: '' }); return; }
+  const r = slot && S.view === 'voice' && slot.getBoundingClientRect();
+  if (r && r.width) { b.className = 'tap'; Object.assign(b.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); }
+  else { b.className = 'ytmini tap'; Object.assign(b.style, { left: '', top: '', width: '', height: '' }); }
 }
 addEventListener('resize', ytPlace);
 setInterval(ytPlace, 500);
@@ -1663,8 +1740,9 @@ function djVoiceCard(g, cid) {
   const d = g?.dj; if (!d?.cur || d.vc !== cid) return '';
   const here = S.inVoice?.sid === g.gid && S.inVoice.cid === cid;
   return `<div class="djcard"><div class="djtop"><span class="av djav">${DJ_ICON}</span><div><b>DJ Pandi <em class="bot">BOT</em></b><small>${d.paused ? '⏸ En pausa' : '▶ Sonando'} · ${esc(djTitle(g, d.cur.uid))}</small></div></div>
-   ${here && !d.paused ? '<div id="ytSlot"></div>' : here ? '' : '<p class="note">Entra en la llamada para oír la música.</p>'}
+   ${here && !d.paused ? '<div id="ytSlot"><span>Toca el recuadro para que empiece a sonar</span></div>' : here ? '' : '<p class="note">Entra en la llamada para oír la música.</p>'}
    <div class="bar"><i class="pbar"></i></div><div class="tm"><span id="tNow">${fmt(elapsed(d))}</span><span>${d.cur.dur ? fmt(d.cur.dur) : '--:--'}</span></div>
+   ${here ? `<div class="vvol djvol"><span title="Volumen de la música (solo para ti)">${SPK}</span><input type="range" min="0" max="100" step="5" value="${Math.round(S.vol * 100)}" id="djVol" style="--p:${Math.round(S.vol * 100)}%" aria-label="Volumen de DJ Pandi"><output id="djVolL">${Math.round(S.vol * 100)} %</output></div>` : ''}
    ${(d.queue || []).length ? `<p class="note">Después: ${esc(djTitle(g, d.queue[0].uid))}${d.queue.length > 1 ? ` y ${d.queue.length - 1} más` : ''}</p>` : ''}</div>`;
 }
 function djHelpModal() {
@@ -1692,7 +1770,7 @@ window.__nidoTrim = () => {
   msgSig = ''; djSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '4.4.0';
+const APP_VER = '4.5.0';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);

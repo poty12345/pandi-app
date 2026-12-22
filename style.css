@@ -549,6 +549,24 @@ form#send{position:relative}
 .vvol{flex-wrap:wrap;row-gap:2px}
 .vvol output{flex-basis:100%;text-align:center;min-width:0}
 .vvol input{min-width:70px}
+/* Barra de volumen: el final es el 100 %; se rellena hasta donde está */
+.vvol input[type=range]{-webkit-appearance:none;appearance:none;height:6px;border-radius:99px;background:linear-gradient(90deg,var(--acc) var(--p,100%),rgba(255,255,255,.16) var(--p,100%));margin:0 2px}
+.vvol input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.vvol input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--acc)}
+.vvol .vboost{height:26px;padding:0 7px;border-radius:8px;font-size:12px;font-weight:800;background:rgba(255,255,255,.08);color:var(--mute);flex:0 0 auto}
+.vvol .vboost.on{background:var(--acc);color:#fff}
+/* La música de DJ Pandi se oye pero no se ve */
+#ytBox.ythide{left:auto;top:auto;right:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none;box-shadow:none;border-radius:0}
+.djcard #ytSlot{display:none;position:relative}
+.djcard #ytSlot.show{display:block}
+.djcard #ytSlot span{position:absolute;inset:auto 0 -22px;text-align:center;font-size:12px;color:var(--mute)}
+.djvol{margin-top:10px}
+.djvol>span{display:grid;place-items:center;color:var(--acc)}
+.djvol output{flex-basis:auto;min-width:42px;text-align:right}
+.vvol input[type=range]{background:linear-gradient(90deg,var(--acc) var(--p,100%),rgba(255,255,255,.16) var(--p,100%))!important;border:0!important;padding:0;width:auto}
+.vvol:not(.djvol) input[type=range]{flex:1 1 calc(100% - 44px)}
+.vvol:not(.djvol){justify-content:center}
+.vvol:not(.djvol) output{flex-basis:auto}
 /* Solo versión web: zonas seguras del iPhone (muesca y barra inferior) y teclado */
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 #send{padding-bottom:max(12px,env(safe-area-inset-bottom))}

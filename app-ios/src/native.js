@@ -6,6 +6,7 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { Camera, CameraResultType, CameraSource } from '@capacitor/camera';
 import { Preferences } from '@capacitor/preferences';
+import { CapacitorHttp } from '@capacitor/core';
 
 const K = 'nido.sesion';
 let notifAsked = false, nid = 1;
@@ -26,6 +27,12 @@ window.nv = {
   // Avisos de mensajes nuevos cuando Pandi está en segundo plano
   notify: ({ title, body, extra }) => LocalNotifications.schedule({ notifications: [{ id: (nid++ % 2000000000) + 1, title, body, extra }] }).catch(() => {}),
   onNotifyTap: fn => LocalNotifications.addListener('localNotificationActionPerformed', a => fn(a.notification && a.notification.extra)),
+  // Buscar canciones en YouTube por su nombre (para /play nombre), con la conexión del propio iPhone
+  ytSearchHtml: async q => {
+    const r = await CapacitorHttp.get({ url: 'https://www.youtube.com/results?hl=es&gl=ES&sp=EgIQAQ%253D%253D&search_query=' + encodeURIComponent(String(q).slice(0, 150)),
+      headers: { 'Accept-Language': 'es-ES,es;q=0.9', Cookie: 'SOCS=CAI; CONSENT=YES+cb', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36' }, responseType: 'text' });
+    return typeof r.data === 'string' ? r.data : '';
+  },
   // Selector de fotos nativo (fototeca o cámara) para la foto y el banner
   pickPhoto: async () => {
     try {
