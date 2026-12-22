@@ -1,5 +1,14 @@
 [
   {
+    "version": "5.2.2",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Velone IA renovada: en Windows usa un modelo más nuevo (Qwen3), igual de ligero y más natural. Se descarga solo la primera vez que la uses y borra el anterior.",
+      "La IA ya no repite frases fijas («¡Claro!», «¿En qué más puedo ayudarte?») y varía sus respuestas.",
+      "Si le pides algo (un chiste, ideas, un nombre…), lo hace directamente."
+    ]
+  },
+  {
     "version": "5.2.1",
     "fecha": "2026-12-22",
     "cambios": [

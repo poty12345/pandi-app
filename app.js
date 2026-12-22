@@ -1711,8 +1711,8 @@ function installModal(focus) {
       ${PLAT === 'app' ? `<p class="ok">Ya estás usando Velone para Windows.</p><p class="note">Para instalarla en otro ordenador, abre en él: <b>${esc(WEB_URL)}</b></p>`
         : PLAT === 'ios' || PLAT === 'iosapp' || PLAT === 'android' ? `<p class="note">Ábrelo desde el ordenador: <b>${esc(WEB_URL)}</b></p>`
         : STORE.url ? `<a class="btn ilink" href="${esc(STORE.url)}" target="_blank" rel="noopener">Comprar Velone para Windows · ${esc(STORE.price)}</a><p class="note">Pago único y seguro en ${esc(STORE.name)} (tarjeta o PayPal). Al pagar, la descarga empieza al momento y te llega también por email. Después Velone se actualiza sola, sin pagar más.</p>`
-        : `<button class="btn ilink" id="winDl">Descargar para Windows (unos 110 MB)</button><div class="dlbar" id="dlBar" hidden><i></i></div><p class="note" id="dlTxt"></p>`}
-      <ol><li>Descomprime el zip (clic derecho → <b>Extraer todo</b>).</li><li>Abre <b>Velone.exe</b>.</li><li>Si Windows avisa, pulsa <b>Más información → Ejecutar de todas formas</b>. Sale porque Velone es nueva, no porque tenga nada malo.</li></ol>`,
+        : `<p class="updnew">Muy pronto a la venta por ${esc(STORE.price)} (pago único). Mientras tanto puedes usar Velone gratis aquí en la web y en el móvil.</p>`}
+      ${STORE.url ? `<ol><li>Descomprime el zip (clic derecho → <b>Extraer todo</b>).</li><li>Abre <b>Velone.exe</b>.</li><li>Si Windows avisa, pulsa <b>Más información → Ejecutar de todas formas</b>. Sale porque Velone es nueva, no porque tenga nada malo.</li></ol>` : ''}`,
     ios: here('ios') && (STANDALONE || PLAT === 'iosapp') ? `<p class="ok">Ya tienes Velone instalada en este iPhone.</p>`
       : here('ios') && !IOS_SAFARI ? `<p>En iPhone solo se puede instalar desde <b>Safari</b>. Copia este enlace y ábrelo en Safari:</p><p class="ilinkt">${esc(WEB_URL)}</p><button class="ghost" id="cpUrl">Copiar enlace</button>`
       : `${here('ios') ? '' : `<p>Abre este enlace en <b>Safari</b> en el iPhone: <b>${esc(WEB_URL)}</b></p>`}
@@ -1732,29 +1732,7 @@ function installModal(focus) {
   $('#mNo').onclick = closeModal;
   const copy = async () => { try { await navigator.clipboard.writeText(WEB_URL); toast('Enlace copiado'); } catch (e) { toast(WEB_URL); } };
   $('#cpWeb').onclick = copy; const cu = $('#cpUrl'); if (cu) cu.onclick = copy;
-  const wd = $('#winDl'); if (wd) wd.onclick = () => winDownload(wd);
   const di = $('#doInstall'); if (di) di.onclick = async () => { const e = installEv; if (!e) return; e.prompt(); try { const r = await e.userChoice; if (r.outcome === 'accepted') { installEv = null; closeModal(); } } catch (x) {} };
-}
-async function winDownload(btn) {
-  if (location.protocol === 'file:' || NV.setKeys) { location.href = WEB_URL; return; }
-  const bar = $('#dlBar'), txt = $('#dlTxt'), set = (pct, t) => { bar.hidden = false; bar.firstElementChild.style.width = pct + '%'; txt.textContent = t; };
-  btn.disabled = true;
-  try {
-    const info = await (await fetch(WIN_INFO, { cache: 'no-store' })).json();
-    const parts = []; let got = 0;
-    for (const name of info.parts) {
-      const r = await fetch('descargas/' + name, { cache: 'no-store' }); if (!r.ok) throw new Error('http ' + r.status);
-      const rd = r.body.getReader(), chunks = [];
-      for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; set(Math.floor(got / info.size * 100), `Descargando Velone ${info.version}: ${Math.floor(got / 1048576)} de ${Math.round(info.size / 1048576)} MB…`); }
-      parts.push(new Blob(chunks));
-    }
-    const zip = new Blob(parts, { type: 'application/zip' });
-    if (zip.size !== info.size) throw new Error('size');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = 'Velone-Windows.zip'; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    set(100, '¡Listo! Busca Velone-Windows.zip en tu carpeta de Descargas y sigue los pasos de abajo.');
-  } catch (e) { bar.hidden = true; txt.textContent = 'No se ha podido descargar. Comprueba tu internet y vuelve a probar.'; }
-  btn.disabled = false;
 }
 if (LEGAL) document.querySelectorAll('#termsWrap a').forEach(a => a.href = LEGAL + a.getAttribute('href'));
 if (NV.onNotifyTap) NV.onNotifyTap(x => { if (x && S.G[x.gid]) { selectServer(x.gid); if (x.cid) selectChannel(x.cid); } });
@@ -1844,13 +1822,27 @@ async function aiReady() {
 function mdLite(t) {
   return linkify(t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/^#{1,4} (.+)$/gm, '<b>$1</b>');
 }
+// Quita las muletillas fijas de los modelos pequeños («¡Claro!», «¿En qué más puedo ayudarte?»…) para que no se repitan
+function aiClean(t) {
+  const o = String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim(); let s = o;
+  s = s.replace(/^(?:¡?\s*(?:claro(?: que sí)?|por supuesto|desde luego|perfecto|genial|vale|bueno|de acuerdo|hola)(?:\s*,?\s*[A-ZÁÉÍÓÚÑa-záéíóúñ]{2,15})?\s*[!.,:]+\s*)+/i, '');
+  const tail = /\s*(?:[¡¿]?\s*(?:¿?en qué (?:más )?(?:te )?puedo ayudarte(?: hoy)?\??|si (?:tienes|necesitas) (?:más|alguna|otra)[^.!?]*[.!?]|no dudes en (?:preguntar|decírmelo)[^.!?]*[.!?]|espero (?:que )?(?:te )?(?:haya|sea|sirva)[^.!?]*[.!?]|¡?hasta (?:la próxima|luego)!?|¿?quieres que te (?:sugiera|dé|cuente|ayude)[^?]*\?|¿?te gustaría que te[^?]*\?|que tengas un[^.!?]*[.!?])\s*)+$/i;
+  for (let i = 0; i < 3; i++) s = s.replace(tail, '').trim();
+  if (s && /^[a-záéíóúñ]/.test(s)) s = s[0].toUpperCase() + s.slice(1);
+  return s || o;
+}
 async function askAI(g, cid, forOther) {
   AI.busy = cid; AI.phase = 'think'; AI.partial = ''; renderTyping();
   // En el móvil y la web la IA tiene menos memoria: se le pasa solo lo último y recortado
   const small = !NV.askAI, hist = (g.msgs[cid] || []).filter(m => !hidden(g, m) && !m.eph).slice(small ? -6 : -12)
     .map(m => small ? { ...m, text: m.text.length > 600 ? m.text.slice(0, 600) + '…' : m.text } : m);
-  const messages = [{ role: 'system', content: `Eres Velone IA, un asistente dentro de "${g.name || 'una pandilla'}", un chat de un grupo de amigos. Responde siempre en español de España, de forma clara, amable y breve (máximo unas 150 palabras salvo que pidan algo largo). Los mensajes de los usuarios empiezan con su nombre. Si no sabes algo, dilo. No uses tablas.` },
-    ...hist.map(m => m.ai ? { role: 'assistant', content: m.text } : { role: 'user', content: `${nameOf(m.pk)}: ${m.text}` })];
+  const messages = [{ role: 'system', content: `Eres Velone IA, el asistente del chat de amigos "${g.dm ? 'privado' : g.name || 'una pandilla'}". Hablas en español de España, natural y cercano.
+- Cada mensaje empieza con el nombre de quien escribe. Contesta a la persona del último mensaje.
+- Si te piden algo (un chiste, ideas, un nombre, una explicación), dalo directamente en tu respuesta. No preguntes si lo quieren: hazlo.
+- Sé breve: 1 a 4 frases, salvo que pidan algo largo. No uses tablas.
+- No empieces con "¡Claro!" ni "¡Por supuesto!" y no acabes con "¿En qué más puedo ayudarte?".
+- No repitas lo que ya has dicho antes. Si no sabes algo, dilo.` },
+    ...hist.map(m => m.ai ? { role: 'assistant', content: aiClean(m.text) } : { role: 'user', content: `${nameOf(m.pk)}: ${m.text}` })];
   let r;
   try { r = await aiEngine.ask(messages); } catch (e) { r = { ok: false }; }
   AI.busy = null; AI.phase = ''; AI.partial = ''; renderTyping();
@@ -1858,7 +1850,7 @@ async function askAI(g, cid, forOther) {
     const why = { crash: 'Velone IA se ha quedado sin memoria y se ha cerrado (Velone sigue abierto). Vuelve a preguntar: irá en modo ligero.', download: 'No se ha podido descargar Velone IA. Comprueba tu internet y vuelve a preguntar: seguirá por donde iba.', corrupt: 'La descarga de Velone IA llegó dañada. Vuelve a preguntar para descargarla otra vez.', load: `Velone IA no ha podido arrancar en este ${DEVICE}.`, busy: 'Velone IA todavía está respondiendo otra pregunta.' };
     if (!forOther) toast(why[r && r.code] || 'Velone IA no ha podido responder. Prueba otra vez.'); return;
   }
-  let text = r.text.trim(); if (text.length > 1990) text = text.slice(0, 1985) + '…';
+  let text = aiClean(r.text); if (text.length > 1990) text = text.slice(0, 1985) + '…';
   if (NV.askAI) AI.host = true;
   await postGroup(g, { t: 'msg', cid, text, ai: true });
 }
@@ -2149,7 +2141,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.2.1';
+const APP_VER = '5.2.2';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
@@ -2165,7 +2157,7 @@ async function updatesModal() {
     <ul>${(v.cambios || []).slice(0, 6).map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`).join('');
   modal(`<h2>Actualizaciones</h2>${status}
  ${NV.appVersion && newer ? `<button class="btn" id="updGo2">${NV.updateCheck ? 'Actualizar ahora' : `Descargar la ${esc(last)} para Windows`}</button>` : ''}
- ${!NV.appVersion && !NV.native ? `<button class="btn" id="updWin">${STORE.url ? `Comprar Velone para Windows · ${esc(STORE.price)}` : `Descargar Velone para Windows (${esc(last)})`}</button>` : ''}
+ ${!NV.appVersion && !NV.native ? `<button class="btn" id="updWin">${STORE.url ? `Comprar Velone para Windows · ${esc(STORE.price)}` : `Velone para Windows · muy pronto`}</button>` : ''}
  ${list ? `<h3 style="margin:16px 0 6px">Novedades recientes</h3><div class="updlist">${list}</div>` : ''}
  <p class="note">Se descarga siempre la última versión: es la que funciona con las de tus amigos y la más segura.</p>
  <div class="row"><button class="ghost" id="updOther">Instalar en otro dispositivo</button><button class="btn" id="mNo">Cerrar</button></div>`);
@@ -2177,12 +2169,12 @@ async function updatesModal() {
 function updateSteps(ver) {
   modal(`<h2>Actualizar Velone a la ${esc(ver)}</h2>
  <p>Esta versión trae cambios por dentro, así que hay que descargarla entera una vez.</p>
- ${STORE.url ? `<p>1. Abre el email de tu compra de ${esc(STORE.name)} (o tu biblioteca en ${esc(STORE.name)}) y descarga otra vez <b>Velone-Windows.zip</b>. No tienes que volver a pagar.</p>` : `<p>1. Se abrirá la web de Velone y se descargará <b>Velone-Windows.zip</b>.</p>`}
+ ${STORE.url ? `<p>1. Abre el email de tu compra de ${esc(STORE.name)} (o tu biblioteca en ${esc(STORE.name)}) y descarga otra vez <b>Velone-Windows.zip</b>. No tienes que volver a pagar.</p>` : `<p>1. Descarga otra vez <b>Velone-Windows.zip</b> desde donde la conseguiste.</p>`}
  <p>2. Cierra Velone y descomprime el zip <b>encima de la carpeta donde lo tenías</b> (o en una nueva).</p>
  <p>3. Abre <b>Velone.exe</b>. Tu cuenta, tus pandillas y Velone IA siguen ahí.</p>
- <div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn" id="mOk">${STORE.url ? `Ir a ${esc(STORE.name)}` : 'Ir a descargar'}</button></div>`);
+ <div class="row"><button class="ghost" id="mNo">Cancelar</button>${STORE.url ? `<button class="btn" id="mOk">Ir a ${esc(STORE.name)}</button>` : ''}</div>`);
   $('#mNo').onclick = closeModal;
-  $('#mOk').onclick = () => { closeModal(); location.href = STORE.url || 'https://poty12345.github.io/pandi-app/?descargar=windows#instalar'; };
+  if ($('#mOk')) $('#mOk').onclick = () => { closeModal(); location.href = STORE.url; };
 }
 /* ================= Aviso de versión nueva (Windows) ================= */
 const newerVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
