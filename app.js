@@ -992,7 +992,7 @@ function renderTyping() {
   const aiOn = (AI.busy && AI.busy === S.cid) || (AI.wait && AI.wait.cid === S.cid);
   $('#typing').textContent = aiOn ? aiStatusText() + (others ? ' · ' + others : '') : others;
 }
-setInterval(() => { if (!$('#app').hidden) { renderTyping(); renderPeople(); } }, 3000);
+setInterval(() => { if (!$('#app').hidden && !document.hidden) { renderTyping(); renderPeople(); } }, 3000);
 let presAt = 0;
 // Cuando aparece alguien nuevo (o entra/sale de una llamada) le contestamos enseguida con nuestra presencia,
 // así no tiene que esperar a la siguiente ronda (25 s) para saber quién está en la llamada
@@ -1122,7 +1122,11 @@ function vApplyVol(pk) {
   else { P.audio.muted = v === 0; P.audio.volume = Math.min(1, v); }
 }
 
+// El motor de audio se duerme fuera de las llamadas (si no, gasta CPU sin hacer nada)
+let acNap = 0;
+function acIdle() { clearTimeout(acNap); acNap = setTimeout(() => { if (!S.inVoice && V.ac && V.ac.state === 'running') V.ac.suspend().catch(() => {}); }, 2500); }
 function vAC() {
+  if (!S.inVoice) acIdle();
   if (!V.ac) { const C = window.AudioContext || window.webkitAudioContext; try { V.ac = new C({ sampleRate: 48000, latencyHint: 'interactive' }); } catch (e) { V.ac = new C(); } if (V.out && V.ac.setSinkId) V.ac.setSinkId(V.out).catch(() => {}); }
   if (V.ac.state === 'suspended') V.ac.resume(); return V.ac;
 }
@@ -1410,7 +1414,7 @@ function leaveVoice(silent) {
   if (V.raw) V.raw.getTracks().forEach(t => t.stop());
   vNSStop(); V.raw = null;
   const g = vGroup();
-  V.stream = null; V.vs = null; S.inVoice = null; V.bye = null; saveRejoin();
+  V.stream = null; V.vs = null; S.inVoice = null; V.bye = null; saveRejoin(); acIdle();
   NV.setInCall && NV.setInCall(false);
   if (g) pushPresence(false, g);
   if (!silent) { sfx('leave'); NV.haptic && NV.haptic('medium'); vSig = ''; renderAll(); }
@@ -1566,7 +1570,7 @@ function sfx(name) {
 }
 // Quién está hablando (se actualiza 8 veces por segundo sin repintar todo)
 setInterval(() => {
-  if (!S.inVoice) return;
+  if (!S.inVoice || document.hidden) return;
   for (const [k, a] of Object.entries(V.an)) {
     a.an.getFloatTimeDomainData(a.buf); let s = 0; for (const x of a.buf) s += x * x; const rms = Math.sqrt(s / a.buf.length);
     if (k === 'me') V.lvl = (V.muted || V.deaf) ? 0 : Math.min(1, rms * 7);
@@ -1575,15 +1579,17 @@ setInterval(() => {
   }
   vLive();
 }, 120);
+const setTxt = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
 function vLive() {
+  if (document.hidden) return;
   document.querySelectorAll('[data-vpk]').forEach(el => {
-    const pk = el.dataset.vpk, key = pk === S.pk ? 'me' : pk;
-    el.classList.toggle('talk', !!V.talk[key]);
+    const pk = el.dataset.vpk, key = pk === S.pk ? 'me' : pk, on = !!V.talk[key];
+    if (el.classList.contains('talk') !== on) el.classList.toggle('talk', on);
     const P = V.peers[pk], st = el.querySelector('.vst');
-    if (st) st.textContent = pk === S.pk || !S.inVoice ? '' : V.rly[pk]?.ok && !vOK(pk) ? 'por puente' : !P ? 'esperando…' : P.pc.connectionState === 'connected' ? '' : P.pc.connectionState === 'failed' ? 'sin conexión, reintentando…' : 'conectando…';
+    setTxt(st, pk === S.pk || !S.inVoice ? '' : V.rly[pk]?.ok && !vOK(pk) ? 'por puente' : !P ? 'esperando…' : P.pc.connectionState === 'connected' ? '' : P.pc.connectionState === 'failed' ? 'sin conexión, reintentando…' : 'conectando…');
   });
-  const m = $('#vMeter'); if (m) m.style.width = Math.round(V.lvl * 100) + '%';
-  const h = $('#vHear'); if (h) h.textContent = V.deaf ? 'Ensordecido: ni oyes ni te oyen' : V.muted ? 'Estás silenciado' : V.lvl > .08 ? 'Se te oye' : 'Habla para probar el micro';
+  const m = $('#vMeter'); if (m) { const w = Math.round(V.lvl * 20) * 5 + '%'; if (m.style.width !== w) m.style.width = w; }
+  setTxt($('#vHear'), V.deaf ? 'Ensordecido: ni oyes ni te oyen' : V.muted ? 'Estás silenciado' : V.lvl > .08 ? 'Se te oye' : 'Habla para probar el micro');
 }
 
 function voiceIn() {
@@ -2037,9 +2043,10 @@ setInterval(() => {
   applyDJ();
   const h = djHere();
   if (h && !h.d.paused && h.d.cur.dur && elapsed(h.d) >= h.d.cur.dur + 4) djAdvance();
-  const d = h?.d, p = d?.cur?.dur ? Math.min(1, elapsed(d) / d.cur.dur) : 0;
-  document.querySelectorAll('.pbar').forEach(b => b.style.width = (p * 100) + '%');
-  const tt = $('#tNow'); if (tt && d?.cur) tt.textContent = fmt(elapsed(d));
+  if (document.hidden) return;
+  const d = h?.d, p = d?.cur?.dur ? Math.min(1, elapsed(d) / d.cur.dur) : 0, w = (p * 100).toFixed(1) + '%';
+  document.querySelectorAll('.pbar').forEach(b => { if (b.style.width !== w) b.style.width = w; });
+  const tt = $('#tNow'); if (tt && d?.cur) setTxt(tt, fmt(elapsed(d)));
 }, 500);
 
 /* ---- Reproductor de YouTube (cada uno en su dispositivo, todos a la vez) ---- */
@@ -2106,7 +2113,7 @@ function ytPlace() {
   else { b.className = 'ytmini tap'; Object.assign(b.style, { left: '', top: '', width: '', height: '' }); }
 }
 addEventListener('resize', ytPlace);
-setInterval(ytPlace, 500);
+setInterval(() => { if (YTX.box && !document.hidden) ytPlace(); }, 500);
 // Tarjeta de DJ Velone dentro de la sala de voz
 function djVoiceCard(g, cid) {
   const d = g?.dj; if (!d?.cur || d.vc !== cid) return '';
@@ -2142,7 +2149,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.2.0';
+const APP_VER = '5.2.1';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);

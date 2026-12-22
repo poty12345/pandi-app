@@ -1,5 +1,14 @@
 [
   {
+    "version": "5.2.1",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Optimización: el motor de audio se apaga cuando no estás en una llamada (antes seguía gastando CPU).",
+      "Con la ventana escondida o tapada por el juego, Velone deja de redibujar la pantalla: gasta menos mientras juegas.",
+      "En la sala de voz solo se redibuja lo que cambia."
+    ]
+  },
+  {
     "version": "5.2.0",
     "fecha": "2026-12-22",
     "cambios": [
