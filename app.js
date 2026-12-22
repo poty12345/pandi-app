@@ -1177,6 +1177,11 @@ function vReconcile() {
   const want = {};
   for (const [pk, p] of livePeers(g)) if (p.voice === S.inVoice.cid && p.vs && !banned(g, pk)) want[pk] = p.vs;
   const now = Date.now();
+  // Sonido cuando un amigo entra o sale de tu sala (no al entrar tú, que ya suena el tuyo)
+  const ids = Object.keys(want);
+  if (V.inCh && now - V.inChAt > 2500) { if (ids.some(k => !V.inCh.includes(k))) sfx('peerIn'); else if (V.inCh.some(k => !want[k])) sfx('peerOut'); }
+  if (!V.inCh) V.inChAt = now;
+  V.inCh = ids;
   for (const pk of Object.keys(V.peers)) {
     const P = V.peers[pk];
     if (want[pk] ? (P.rvs && P.rvs !== want[pk]) : now - P.created > 10000) vDrop(pk);
@@ -1209,14 +1214,14 @@ async function joinVoice(cid) {
   V.vs = rid(10); V.muted = false; V.deaf = false; vApplyMute();
   S.inVoice = { sid: g.gid, cid: c.id };
   NV.setInCall && NV.setInCall(true); saveRejoin();
-  playSfx(true); NV.haptic && NV.haptic('medium');
+  sfx('join'); NV.haptic && NV.haptic('medium');
   await pushPresence();
   V.bye = await sign(K_EPH, [['n', g.gid]], await seal(g.key, { t: 'pres', cid: null, voice: null }));
   vReconcile(); renderAll();
 }
 function leaveVoice(silent) {
   for (const pk in V.peers) vDrop(pk);
-  for (const of in V.rly) vRelayEnd(of, false); for (const id in V.rout) vRoutEnd(id); V.first = {}; V.tried = {};
+  for (const of in V.rly) vRelayEnd(of, false); for (const id in V.rout) vRoutEnd(id); V.first = {}; V.tried = {}; V.inCh = null; V.deaf0 = false;
   vUnwatch('me');
   if (V.stream) V.stream.getTracks().forEach(t => t.stop());
   if (V.raw) V.raw.getTracks().forEach(t => t.stop());
@@ -1225,7 +1230,7 @@ function leaveVoice(silent) {
   V.stream = null; V.vs = null; S.inVoice = null; V.bye = null; saveRejoin();
   NV.setInCall && NV.setInCall(false);
   if (g) pushPresence(false, g);
-  if (!silent) { playSfx(false); NV.haptic && NV.haptic('medium'); vSig = ''; renderAll(); }
+  if (!silent) { sfx('leave'); NV.haptic && NV.haptic('medium'); vSig = ''; renderAll(); }
 }
 function vApplyMute() {
   const on = !V.muted && !V.deaf;
@@ -1237,11 +1242,11 @@ function vApplyMute() {
 function toggleMute() {
   if (!S.inVoice) return; NV.haptic && NV.haptic('light');
   if (V.deaf) { V.deaf = false; V.muted = false; } else V.muted = !V.muted;
-  vApplyMute(); playSfx(!V.muted && !V.deaf, true); pushPresence(S.typing); vSig = ''; renderAll();
+  const wasDeaf = V.deaf0; V.deaf0 = V.deaf; vApplyMute(); sfx(wasDeaf && !V.deaf ? 'undeaf' : V.muted ? 'mute' : 'unmute'); pushPresence(S.typing); vSig = ''; renderAll();
 }
 function toggleDeaf() {
   if (!S.inVoice) return; NV.haptic && NV.haptic('light');
-  V.deaf = !V.deaf; vApplyMute(); playSfx(!V.deaf, true); pushPresence(S.typing); vSig = ''; renderAll();
+  V.deaf = !V.deaf; V.deaf0 = V.deaf; vApplyMute(); sfx(V.deaf ? 'deaf' : 'undeaf'); pushPresence(S.typing); vSig = ''; renderAll();
 }
 if (NV.onToggleMute) NV.onToggleMute(toggleMute);
 if (NV.onToggleDeaf) NV.onToggleDeaf(toggleDeaf);
@@ -1342,12 +1347,38 @@ function vSetOut(id) {
   for (const P of Object.values(V.peers)) if (!P.gain && P.audio.setSinkId) P.audio.setSinkId(id).catch(() => {});
 }
 // Pitidos cortos al entrar/salir/silenciar
-function playSfx(up, short) {
+/* Sonidos de Velone: un «brillo» de dos o tres notas (mi–si–mi) con un pequeño eco. Hechos aquí mismo, sin archivos. */
+const sfxOn = () => ls.get('nido.sfx') !== '0';
+const SFX = {
+  join:     [[659, 0], [988, .07], [1319, .14, 1.2]],        // tú entras: sube y brilla
+  leave:    [[1319, 0], [988, .07], [659, .14, 1.2]],        // tú sales: baja
+  peerIn:   [[988, 0, .7], [1319, .08, .9]],                 // entra un amigo
+  peerOut:  [[1319, 0, .7], [988, .08, .9]],                 // sale un amigo
+  mute:     [[784, 0, .8, 'p'], [587, .055, .9, 'p']],       // te silencias: «toc» que baja
+  unmute:   [[587, 0, .8, 'p'], [784, .055, .9, 'p']],       // vuelves a hablar
+  deaf:     [[587, 0, .8, 'p'], [440, .06, .8, 'p'], [294, .12, .9, 'p']],
+  undeaf:   [[294, 0, .8, 'p'], [440, .06, .8, 'p'], [587, .12, .9, 'p']]
+};
+let sfxBus = null;
+function sfx(name) {
+  if (!sfxOn() || !SFX[name]) return;
   try {
-    const ac = vAC(), o = ac.createOscillator(), gn = ac.createGain(), t = ac.currentTime;
-    o.type = 'sine'; o.frequency.setValueAtTime(up ? 520 : 660, t); o.frequency.linearRampToValueAtTime(up ? 780 : 440, t + (short ? .08 : .16));
-    gn.gain.setValueAtTime(.0001, t); gn.gain.exponentialRampToValueAtTime(.12, t + .02); gn.gain.exponentialRampToValueAtTime(.0001, t + (short ? .12 : .22));
-    o.connect(gn); gn.connect(ac.destination); o.start(t); o.stop(t + .25);
+    const ac = vAC(), t0 = ac.currentTime + .01;
+    if (!sfxBus || sfxBus.ac !== ac) {
+      const out = ac.createGain(), lp = ac.createBiquadFilter(), dl = ac.createDelay(1), fb = ac.createGain(), wet = ac.createGain();
+      out.gain.value = 1.5; lp.type = 'lowpass'; lp.frequency.value = 5200; dl.delayTime.value = .11; fb.gain.value = .22; wet.gain.value = .28;
+      out.connect(lp); lp.connect(ac.destination); lp.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(wet); wet.connect(ac.destination);
+      sfxBus = { ac, out };
+    }
+    for (const [f, at, v = 1, kind] of SFX[name]) {
+      const t = t0 + at, pluck = kind === 'p', dur = pluck ? .09 : .2;
+      const g = ac.createGain(), a = ac.createOscillator(), b = ac.createOscillator(), bg = ac.createGain();
+      a.type = pluck ? 'triangle' : 'sine'; a.frequency.value = f;
+      b.type = 'sine'; b.frequency.value = f * 2.005; bg.gain.value = pluck ? .12 : .25;   // un armónico suave da el «brillo»
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.16 * v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      a.connect(g); b.connect(bg); bg.connect(g); g.connect(sfxBus.out);
+      a.start(t); b.start(t); a.stop(t + dur + .02); b.stop(t + dur + .02);
+    }
   } catch (e) {}
 }
 // Quién está hablando (se actualiza 8 veces por segundo sin repintar todo)
@@ -1413,6 +1444,7 @@ function renderVoice() {
    <div class="fl">Atajos de teclado${NV.setKeys ? ' <small class="note">(funcionan aunque estés dentro del juego)</small>' : ''}
     <div class="krow"><span>${MIC} Silenciar</span><button class="keybtn" id="kMute">${esc(keyText(KEYS.mute))}</button></div>
     <div class="krow"><span>${HEAD} Ensordecer</span><button class="keybtn" id="kDeaf">${esc(keyText(KEYS.deaf))}</button></div></div>
+   <label class="chk"><input type="checkbox" id="vSfx" ${sfxOn() ? 'checked' : ''}> Sonidos de la llamada (entrar, salir, silenciar…)</label>
    <p class="note">Usa cascos para que no haya eco.</p>
    <p class="note">La voz va directa entre vosotros y cifrada; no pasa por ninguna web.</p></div>
  </div>`;
@@ -1435,6 +1467,7 @@ function renderVoice() {
   box.querySelectorAll('[data-uvl]').forEach(o => o.ondblclick = () => { const pk = o.dataset.uvl, r = box.querySelector(`[data-uv="${CSS.escape(pk)}"]`); if (r) r.value = 100; setUv(pk, 100); });
   box.querySelectorAll('[data-um]').forEach(b => b.onclick = () => { const pk = b.dataset.um; ls.set('nido.um.' + pk, umuted(pk) ? '0' : '1'); vApplyVol(pk); vSig = ''; renderVoice(); });
   $('#vNS').onchange = e => vSetNS(e.target.value);
+  if ($('#vSfx')) $('#vSfx').onchange = e => { ls.set('nido.sfx', e.target.checked ? '1' : '0'); if (e.target.checked) sfx('peerIn'); };
   const dv = $('#djVol');
   if (dv) { dv.onpointerdown = () => { V.drag = true; }; dv.onchange = () => { V.drag = false; };
     dv.oninput = () => { const n = Math.round(+dv.value); S.vol = n / 100; ls.set('nido.vol', S.vol); dv.style.setProperty('--p', n + '%'); $('#djVolL').textContent = n + ' %'; ytVolume(); }; }
@@ -1926,7 +1959,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.1.2';
+const APP_VER = '5.1.3';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
