@@ -1,5 +1,13 @@
 [
   {
+    "version": "4.7.0",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Más volumen para tus amigos: el botón amplifica ×2, ×3 o ×4 (hasta el 400 %), con un limitador para que no se oiga roto.",
+      "Windows: la tecla de tu atajo sigue escribiendo normal en el juego y en otros programas aunque la uses para silenciarte."
+    ]
+  },
+  {
     "version": "4.6.0",
     "fecha": "2026-12-22",
     "cambios": [

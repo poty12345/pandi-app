@@ -892,8 +892,10 @@ const V = { stream: null, raw: null, nsNodes: null, ns: ['off', 'normal', 'max']
 // Volumen de cada amigo (0 a 2 = 0 % a 200 %) y silencio solo para ti
 const uvol = pk => { const r = ls.get('nido.uv.' + pk), v = +r; return r !== null && isFinite(v) ? Math.min(1, Math.max(0, v)) : 1; };
 const umuted = pk => ls.get('nido.um.' + pk) === '1';
-const uboost = pk => ls.get('nido.ub.' + pk) === '1' || (+ls.get('nido.uv.' + pk) > 1.05);   // amplificar x2 (los que lo tenían por encima del 100 % siguen amplificados)
-function vPeerGain(pk) { return V.deaf || BLOCK.has(pk) || umuted(pk) ? 0 : uvol(pk) * (uboost(pk) ? 2 : 1); }
+// Amplificar: ×1 (normal), ×2, ×3 o ×4. Los que lo tenían por encima del 100 % siguen amplificados.
+const ubx = pk => { const v = +ls.get('nido.ub.' + pk); return v >= 1 && v <= 4 ? Math.round(v) : +ls.get('nido.uv.' + pk) > 1.05 ? 2 : 1; };
+const uboost = pk => ubx(pk) > 1;
+function vPeerGain(pk) { return V.deaf || BLOCK.has(pk) || umuted(pk) ? 0 : uvol(pk) * ubx(pk); }
 function vApplyVol(pk) {
   const P = V.peers[pk]; if (!P) return;
   const v = vPeerGain(pk);
@@ -989,7 +991,9 @@ function vNewPeer(pk, rvs) {
     try {
       // El sonido pasa por un control de volumen propio; el elemento <audio> queda mudo (solo «tira» del audio)
       const ac = vAC(); P.src = ac.createMediaStreamSource(st); P.gain = P.gain || ac.createGain();
-      P.src.connect(P.gain); P.gain.connect(ac.destination);
+      // Limitador: al amplificar mucho, frena los picos para que no se oiga roto
+      if (!P.lim) { P.lim = ac.createDynamicsCompressor(); P.lim.threshold.value = -3; P.lim.knee.value = 3; P.lim.ratio.value = 20; P.lim.attack.value = .002; P.lim.release.value = .15; P.gain.connect(P.lim); P.lim.connect(ac.destination); }
+      P.src.connect(P.gain);
     } catch (_) { P.gain = null; if (V.out && audio.setSinkId) audio.setSinkId(V.out).catch(() => {}); }
     vApplyVol(pk);
     audio.play().catch(() => {});
@@ -1006,7 +1010,7 @@ function vDrop(pk) {
   const P = V.peers[pk]; if (!P) return;
   try { P.pc.close(); } catch (e) {}
   try { P.audio.srcObject = null; } catch (e) {}
-  try { P.src && P.src.disconnect(); P.gain && P.gain.disconnect(); } catch (e) {}
+  try { P.src && P.src.disconnect(); P.gain && P.gain.disconnect(); P.lim && P.lim.disconnect(); } catch (e) {}
   vUnwatch(pk); delete V.peers[pk];
 }
 async function vOffer(g, pk, rvs) {
@@ -1106,6 +1110,7 @@ function toggleDeaf() {
 }
 if (NV.onToggleMute) NV.onToggleMute(toggleMute);
 if (NV.onToggleDeaf) NV.onToggleDeaf(toggleDeaf);
+if (NV.setTyping) { const isTxt = el => !!(el && el.closest && el.closest('input:not([type=range]):not([type=checkbox]),textarea,[contenteditable]')); addEventListener('focusin', e => NV.setTyping(isTxt(e.target))); addEventListener('focusout', () => setTimeout(() => NV.setTyping(isTxt(document.activeElement)), 0)); }
 if (NV.onLeaveCall) NV.onLeaveCall(() => { if (S.inVoice) leaveVoice(); });
 // Windows: al cerrar la ventana, Pandi sigue en segundo plano (se puede desactivar en tu perfil)
 const bgOn = () => ls.get('nido.bg') !== '0';
@@ -1129,6 +1134,7 @@ function accelOf(e) {
   if (!k) return '';
   return [e.ctrlKey || e.metaKey ? 'CommandOrControl' : '', e.altKey ? 'Alt' : '', e.shiftKey ? 'Shift' : '', k].filter(Boolean).join('+');
 }
+let KEYPASS = false; if (NV.keysPassThrough) NV.keysPassThrough().then(v => { KEYPASS = !!v; }).catch(() => {});
 async function applyKeys(k) {
   if (!NV.setKeys) return { mute: true, deaf: true };
   try { return await NV.setKeys(k); } catch (e) { return { mute: false, deaf: false }; }
@@ -1157,7 +1163,7 @@ function keyModal(which) {
     const next = { ...KEYS, [which]: a }, r = await applyKeys(next);
     if (a && r && r[which] === false) { $('#mErr').textContent = 'Ese atajo ya lo está usando otro programa. Prueba con otro.'; await applyKeys(KEYS); return; }
     KEYS = next; ls.set('nido.keys', JSON.stringify(KEYS)); $('#mErr').textContent = ''; $('#kcShow').textContent = keyText(a); $('#kcShow').classList.add('ok'); vSig = ''; renderAll();
-    $('#kcWarn').textContent = a && TYPING_KEY(a) ? (NV.setKeys ? `Ojo: mientras estés en una llamada, la tecla ${keyText(a)} solo servirá para esto y no escribirá ni en el juego ni en otros programas. Si la necesitas, mejor una tecla F, una del teclado numérico o una combinación.` : `Mientras escribes en el chat, la tecla ${keyText(a)} escribe normal; fuera del chat, silencia.`) : '';
+    $('#kcWarn').textContent = a && TYPING_KEY(a) ? (NV.setKeys ? (KEYPASS ? `La tecla ${keyText(a)} sigue escribiendo normal en el juego y en otros programas, y además te silencia. En el chat de Pandi solo escribe.` : `Ojo: mientras estés en una llamada, la tecla ${keyText(a)} solo servirá para esto y no escribirá en otros programas.`) : `Mientras escribes en el chat, la tecla ${keyText(a)} escribe normal; fuera del chat, silencia.`) : '';
   };
   keyCap = e => {
     if (e.key === 'Escape') return; // Esc cierra
@@ -1248,7 +1254,7 @@ function renderVoice() {
   if (V.drag && box.querySelector('.vstage')) { vLive(); return; }   // no repintar mientras mueves una barra de volumen
   vSig = sig;
   const tile = pk => { const p = peerInfo(pk); return `<div class="vt" data-vpk="${esc(pk)}">${av(pk)}<b>${esc(nameOf(pk))}${pk === S.pk ? ' (tú)' : ''}</b>${p.df ? `<i title="Ensordecido">${HEADOFF}</i>` : p.mu ? `<i title="Silenciado">${MICOFF}</i>` : ''}<small class="vst"></small>
-   ${mine && pk !== S.pk ? `<div class="vvol ${umuted(pk) ? 'muted' : ''}"><button class="vmu" data-um="${esc(pk)}" title="${umuted(pk) ? 'Volver a oír' : 'Silenciar'} a ${esc(nameOf(pk))} solo para ti" aria-label="${umuted(pk) ? 'Volver a oír' : 'Silenciar'} a ${esc(nameOf(pk))}">${umuted(pk) ? HEADOFF : SPK}</button><input type="range" min="0" max="100" step="5" value="${Math.round(uvol(pk) * 100)}" data-uv="${esc(pk)}" style="--p:${Math.round(uvol(pk) * 100)}%" aria-label="Volumen de ${esc(nameOf(pk))}"><button class="vboost ${uboost(pk) ? 'on' : ''}" data-ub="${esc(pk)}" title="Amplificar al doble si ${esc(nameOf(pk))} se oye bajo" aria-pressed="${uboost(pk)}">×2</button><output data-uvl="${esc(pk)}" title="Doble clic: volver al 100 %">${Math.round(uvol(pk) * 100)} %${uboost(pk) ? ' · amplificado' : ''}</output></div>` : ''}</div>`; };
+   ${mine && pk !== S.pk ? `<div class="vvol ${umuted(pk) ? 'muted' : ''}"><button class="vmu" data-um="${esc(pk)}" title="${umuted(pk) ? 'Volver a oír' : 'Silenciar'} a ${esc(nameOf(pk))} solo para ti" aria-label="${umuted(pk) ? 'Volver a oír' : 'Silenciar'} a ${esc(nameOf(pk))}">${umuted(pk) ? HEADOFF : SPK}</button><input type="range" min="0" max="100" step="5" value="${Math.round(uvol(pk) * 100)}" data-uv="${esc(pk)}" style="--p:${Math.round(uvol(pk) * 100)}%" aria-label="Volumen de ${esc(nameOf(pk))}"><button class="vboost ${uboost(pk) ? 'on' : ''}" data-ub="${esc(pk)}" title="Amplificar a ${esc(nameOf(pk))} si se oye bajo (×2, ×3, ×4)" aria-pressed="${uboost(pk)}">${uboost(pk) ? '×' + ubx(pk) : '×2'}</button><output data-uvl="${esc(pk)}" title="Doble clic: volver al 100 %">${Math.round(uvol(pk) * 100 * ubx(pk))} %</output></div>` : ''}</div>`; };
   const opt = (list, cur, def) => `<option value="">${def}</option>` + list.filter(d => d.deviceId && d.deviceId !== 'default').map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === cur ? 'selected' : ''}>${esc(d.label || 'Dispositivo')}</option>`).join('');
   box.innerHTML = `<div class="vstage">
   <div class="vcard"><div class="vhead"><span class="vico">${SPK.replace(/16/g, '34')}</span><div><h2>${esc(c.name)}</h2>
@@ -1281,10 +1287,10 @@ function renderVoice() {
     if (+ls.get('nido.uv.' + pk) > 1.05) ls.set('nido.ub.' + pk, '1');
     ls.set('nido.uv.' + pk, String(pct / 100));
     const o = box.querySelector(`[data-uvl="${CSS.escape(pk)}"]`), r = box.querySelector(`[data-uv="${CSS.escape(pk)}"]`);
-    if (o) o.textContent = pct + ' %' + (uboost(pk) ? ' · amplificado' : ''); if (r) r.style.setProperty('--p', pct + '%');
+    if (o) o.textContent = pct * ubx(pk) + ' %'; if (r) r.style.setProperty('--p', pct + '%');
     vApplyVol(pk);
   };
-  box.querySelectorAll('[data-ub]').forEach(b => b.onclick = () => { const pk = b.dataset.ub, on = !uboost(pk); if (+ls.get('nido.uv.' + pk) > 1) ls.set('nido.uv.' + pk, '1'); ls.set('nido.ub.' + pk, on ? '1' : '0'); vApplyVol(pk); vSig = ''; renderVoice(); toast(on ? `${nameOf(pk)} se oirá al doble de alto` : `${nameOf(pk)} vuelve a su volumen normal`); });
+  box.querySelectorAll('[data-ub]').forEach(b => b.onclick = () => { const pk = b.dataset.ub, n = ubx(pk) % 4 + 1; if (+ls.get('nido.uv.' + pk) > 1) ls.set('nido.uv.' + pk, '1'); ls.set('nido.ub.' + pk, String(n)); vApplyVol(pk); vSig = ''; renderVoice(); toast(n > 1 ? `${nameOf(pk)} se oirá ${['', '', 'al doble', 'al triple', 'cuatro veces más'][n]} de alto` : `${nameOf(pk)} vuelve a su volumen normal`); });
   box.querySelectorAll('[data-uv]').forEach(r => {
     r.oninput = () => setUv(r.dataset.uv, Math.round(+r.value));
     r.onpointerdown = () => { V.drag = true; };
@@ -1781,7 +1787,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '4.6.0';
+const APP_VER = '4.7.0';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
