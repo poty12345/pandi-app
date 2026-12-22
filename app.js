@@ -324,6 +324,20 @@ function subGroup(g) {
 function afterLoad(g) {
   if (g.gid === S.sid) { pickChannel(); renderAll(); }
 }
+// Windows: si la ventana se recuperó de un fallo, vuelves sola a la llamada en la que estabas
+(() => {
+  let rj = null; try { rj = NV.setKeys && JSON.parse(sessionStorage.getItem('nido.rejoin') || 'null'); } catch (e) {}
+  if (!rj) return;
+  const t0 = Date.now(), iv = setInterval(async () => {
+    if (Date.now() - t0 > 120000 || S.inVoice) return clearInterval(iv);
+    const g = S.G && S.G[rj.gid]; if (!g || !g.loaded || !g.chans[rj.cid] || V.joining) return;
+    clearInterval(iv);
+    if (S.sid !== g.gid) selectServer(g.gid);
+    await joinVoice(rj.cid);
+    if (S.inVoice) { if (rj.deaf) toggleDeaf(); else if (rj.muted) toggleMute(); toast('Pandi se ha recuperado de un fallo y te ha vuelto a meter en la llamada.'); }
+  }, 1500);
+})();
+function saveRejoin() { try { if (S.inVoice) sessionStorage.setItem('nido.rejoin', JSON.stringify({ gid: S.inVoice.sid, cid: S.inVoice.cid, muted: V.muted, deaf: V.deaf })); else sessionStorage.removeItem('nido.rejoin'); } catch (e) {} }
 const txt = (v, n) => String(v ?? '').slice(0, n);
 function handleGroupEvent(g, ev, d) {
   const pk = ev.pubkey, ms = Number(d.ms) || ev.created_at * 1000;
@@ -1075,7 +1089,7 @@ async function joinVoice(cid) {
   vAC(); vWatch('me', V.stream);
   V.vs = rid(10); V.muted = false; V.deaf = false; vApplyMute();
   S.inVoice = { sid: g.gid, cid: c.id };
-  NV.setInCall && NV.setInCall(true);
+  NV.setInCall && NV.setInCall(true); saveRejoin();
   playSfx(true); NV.haptic && NV.haptic('medium');
   await pushPresence();
   V.bye = await sign(K_EPH, [['n', g.gid]], await seal(g.key, { t: 'pres', cid: null, voice: null }));
@@ -1088,7 +1102,7 @@ function leaveVoice(silent) {
   if (V.raw) V.raw.getTracks().forEach(t => t.stop());
   vNSStop(); V.raw = null;
   const g = vGroup();
-  V.stream = null; V.vs = null; S.inVoice = null; V.bye = null;
+  V.stream = null; V.vs = null; S.inVoice = null; V.bye = null; saveRejoin();
   NV.setInCall && NV.setInCall(false);
   if (g) pushPresence(false, g);
   if (!silent) { playSfx(false); NV.haptic && NV.haptic('medium'); vSig = ''; renderAll(); }
@@ -1096,6 +1110,7 @@ function leaveVoice(silent) {
 function vApplyMute() {
   const on = !V.muted && !V.deaf;
   if (NV.voiceState) NV.voiceState({ muted: V.muted, deaf: V.deaf });
+  saveRejoin();
   for (const st of [V.stream, V.raw]) if (st) st.getAudioTracks().forEach(t => { t.enabled = on; });
   for (const pk of Object.keys(V.peers)) vApplyVol(pk);
 }
@@ -1111,6 +1126,7 @@ function toggleDeaf() {
 if (NV.onToggleMute) NV.onToggleMute(toggleMute);
 if (NV.onToggleDeaf) NV.onToggleDeaf(toggleDeaf);
 if (NV.setTyping) { const isTxt = el => !!(el && el.closest && el.closest('input:not([type=range]):not([type=checkbox]),textarea,[contenteditable]')); addEventListener('focusin', e => NV.setTyping(isTxt(e.target))); addEventListener('focusout', () => setTimeout(() => NV.setTyping(isTxt(document.activeElement)), 0)); }
+if (NV.lastCrash) setTimeout(() => NV.lastCrash().then(c => { if (c) toast('Pandi se cerró de golpe la última vez. Ya está apuntado para arreglarlo; si vuelve a pasar, dime qué estabas haciendo.'); }).catch(() => {}), 4000);
 if (NV.onLeaveCall) NV.onLeaveCall(() => { if (S.inVoice) leaveVoice(); });
 // Windows: al cerrar la ventana, Pandi sigue en segundo plano (se puede desactivar en tu perfil)
 const bgOn = () => ls.get('nido.bg') !== '0';
@@ -1494,7 +1510,7 @@ async function askAI(g, cid, forOther) {
   try { r = await aiEngine.ask(messages); } catch (e) { r = { ok: false }; }
   AI.busy = null; AI.phase = ''; AI.partial = ''; renderTyping();
   if (!r || !r.ok || !r.text) {
-    const why = { download: 'No se ha podido descargar Pandi IA. Comprueba tu internet y vuelve a preguntar: seguirá por donde iba.', corrupt: 'La descarga de Pandi IA llegó dañada. Vuelve a preguntar para descargarla otra vez.', load: `Pandi IA no ha podido arrancar en este ${DEVICE}.`, busy: 'Pandi IA todavía está respondiendo otra pregunta.' };
+    const why = { crash: 'Pandi IA se ha quedado sin memoria y se ha cerrado (Pandi sigue abierto). Vuelve a preguntar: irá en modo ligero.', download: 'No se ha podido descargar Pandi IA. Comprueba tu internet y vuelve a preguntar: seguirá por donde iba.', corrupt: 'La descarga de Pandi IA llegó dañada. Vuelve a preguntar para descargarla otra vez.', load: `Pandi IA no ha podido arrancar en este ${DEVICE}.`, busy: 'Pandi IA todavía está respondiendo otra pregunta.' };
     if (!forOther) toast(why[r && r.code] || 'Pandi IA no ha podido responder. Prueba otra vez.'); return;
   }
   let text = r.text.trim(); if (text.length > 1990) text = text.slice(0, 1985) + '…';
@@ -1787,7 +1803,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '4.7.0';
+const APP_VER = '4.8.0';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);

@@ -1,5 +1,15 @@
 [
   {
+    "version": "4.8.0",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Arreglados los cierres de golpe en Windows: Pandi IA va en un proceso aparte y, si falla, la app sigue abierta.",
+      "Un error suelto ya no cierra Pandi; si la ventana se cae, vuelve sola y te mete otra vez en la llamada en la que estabas.",
+      "Si la ventana se queda colgada, se recupera sola.",
+      "Pandi apunta los fallos en un registro para poder arreglarlos (no se envía a nadie)."
+    ]
+  },
+  {
     "version": "4.7.0",
     "fecha": "2026-12-22",
     "cambios": [
