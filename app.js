@@ -12,7 +12,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /* ================= Nostr: servidores públicos ================= */
 const RELAYS = (NV.relays && NV.relays.length) ? NV.relays : ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom'];
-const K_GROUP = 4567, K_EPH = 24567, K_PROF = 30567;
+const K_GROUP = 4567, K_EPH = 24567, K_PROF = 30567, K_FREQ = 4568;
 
 const Pool = {
   socks: {}, subs: {}, seenBy: {}, outbox: [],
@@ -234,9 +234,16 @@ async function startSession(sk, user, remember, profEvents, isNew) {
   for (const ev of profEvents || []) takeProfile(ev);
   if (isNew) await saveProfile({ name: user, user });
   $('#auth').hidden = true; $('#app').hidden = false; netChanged();
-  Pool.sub('me', [{ kinds: [K_PROF], authors: [S.pk], '#d': ['nido-profile', 'nido-servers'] }], async ev => {
+  Pool.sub('me', [{ kinds: [K_PROF], authors: [S.pk], '#d': ['nido-profile', 'nido-servers', 'nido-friends'] }], async ev => {
     const d = ev.tags.find(t => t[0] === 'd')?.[1];
     if (d === 'nido-profile') { takeProfile(ev); renderAll(); }
+    else if (d === 'nido-friends') {
+      if (ev.created_at < S.friendsAt) return;
+      const data = await unseal(S.selfKey, ev.content); if (!data || typeof data.friends !== 'object') return;
+      S.friendsAt = ev.created_at; S.friends = {};
+      for (const [pk, f] of Object.entries(data.friends)) if (/^[0-9a-f]{64}$/.test(pk) && f && (f.st === 'ok' || f.st === 'out')) S.friends[pk] = { st: f.st, at: Number(f.at) || 0 };
+      syncFriends(); renderFriends();
+    }
     else if (d === 'nido-servers') {
       if (ev.created_at < (S.serversAt || 0)) return;
       const data = await unseal(S.selfKey, ev.content);
@@ -244,8 +251,8 @@ async function startSession(sk, user, remember, profEvents, isNew) {
       S.serversAt = ev.created_at; S.myServers = data.servers.filter(s => s && normCode(s.code).length >= 6).map(s => normCode(s.code));
       syncGroups();
     }
-  }, () => { if (!S.serversLoaded) { S.serversLoaded = true; syncGroups(); } });
-  setTimeout(() => { if (!S.serversLoaded) { S.serversLoaded = true; syncGroups(); } }, 6000);
+  }, () => { if (!S.serversLoaded) { S.serversLoaded = true; syncGroups(); } frStart(); });
+  setTimeout(() => { if (!S.serversLoaded) { S.serversLoaded = true; syncGroups(); } frStart(); }, 6000);
   renderAll();
 }
 function logout() { if (S.inVoice) leaveVoice(true); NV.clearSecret && NV.clearSecret(); location.reload(); }
@@ -283,10 +290,173 @@ async function saveServers() {
   S.serversAt = ev.created_at;
   return Pool.publish(ev);
 }
+/* ================= Amigos y chats privados =================
+   Cada chat privado es una «mini pandilla» de solo dos personas. Su código y su clave salen de las claves de los dos
+   (solo vosotros podéis calcularlos), así que reutiliza mensajes, llamadas, sonidos… sin servidores nuevos. */
+S.friends = {}; S.freq = {}; S.friendsAt = 0;
+const FNO = (() => { try { return JSON.parse(ls.get('nido.fno') || '{}'); } catch (e) { return {}; } })();   // solicitudes que rechazaste
+const dmCache = {}, dmKeyCache = {};
+function dmSecret(pk) { return dmCache[pk] || (dmCache[pk] = NT.getConversationKey(S.sk, pk)); }
+function dmCode(pk) { const h = NT.hkdf(NT.sha256, dmSecret(pk), te.encode('velone-dm'), te.encode('code'), 20); return 'DM' + Array.from(h, b => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join(''); }
+const dmKey = pk => dmKeyCache[pk] || (dmKeyCache[pk] = aesKey(NT.hkdf(NT.sha256, dmSecret(pk), te.encode('velone-dm'), te.encode('key'), 32)));
+const isFriend = pk => S.friends[pk]?.st === 'ok';
+const dmGroupOf = pk => S.G[gidOf(dmCode(pk))];
+const isDM = g => !!(g && g.dm);
+async function saveFriends() {
+  const ev = await sign(K_PROF, [['d', 'nido-friends']], await seal(S.selfKey, { friends: S.friends }));
+  S.friendsAt = ev.created_at; return Pool.publish(ev);
+}
+async function friendSend(pk, t) {
+  const ev = await sign(K_FREQ, [['p', pk]], await seal(await dmKey(pk), { t, ms: Date.now() }));
+  return Pool.publish(ev);
+}
+function setFriend(pk, st) { if (st) S.friends[pk] = { st, at: Date.now() }; else delete S.friends[pk]; delete S.freq[pk]; saveFriends(); syncFriends(); }
+// Solicitudes que te llegan (solo cuenta la última de cada persona)
+const freqLast = {};
+async function onFriendEvent(ev) {
+  if (ev.pubkey === S.pk || BLOCK.has(ev.pubkey)) return;
+  const pk = ev.pubkey, prev = freqLast[pk];
+  if (prev && prev.created_at > ev.created_at) return;
+  const d = await unseal(await dmKey(pk), ev.content); if (!d) return;
+  freqLast[pk] = ev;
+  const ms = Number(d.ms) || ev.created_at * 1000, f = S.friends[pk];
+  if (f && ms < f.at - 5000) return;          // ya se decidió algo después
+  if (d.t === 'req') {
+    if (f?.st === 'ok') return;
+    if (f?.st === 'out') { setFriend(pk, 'ok'); friendSend(pk, 'ok'); toast(`Ahora eres amigo de ${nameOf(pk)}`); return; }
+    if (FNO[pk] && ms < FNO[pk]) return;
+    if (!S.freq[pk]) {
+      S.freq[pk] = { ms }; wantProfile(pk);
+      if (Date.now() - ms < 120000) { sfx('peerIn'); setTimeout(() => toast(`${nameOf(pk)} quiere ser tu amigo`), 800); if (NV.notify && document.hidden) NV.notify({ title: 'Solicitud de amistad', body: `${nameOf(pk)} quiere ser tu amigo en Velone`, extra: {} }); }
+    }
+  } else if (d.t === 'ok') { if (f?.st === 'out') { setFriend(pk, 'ok'); toast(`${nameOf(pk)} ha aceptado tu solicitud`); } }
+  else if (d.t === 'no' || d.t === 'del') { if (f) setFriend(pk, null); delete S.freq[pk]; }
+  schedRender(); renderFriends();
+}
+// Las solicitudes se leen cuando ya ha llegado tu lista de amigos (si no, parecerían nuevas)
+function frStart() { if (S.frSub) return; S.frSub = true; setTimeout(subFriends, 300); }
+function subFriends() {
+  Pool.sub('fr', [{ kinds: [K_FREQ], '#p': [S.pk], since: Math.floor(Date.now() / 1000) - 60 * 86400 }], ev => onFriendEvent(ev));
+}
+// Crea o quita la mini pandilla de cada amigo
+async function syncFriends() {
+  const want = new Set();
+  for (const [pk, f] of Object.entries(S.friends)) {
+    if (f.st !== 'ok') continue;
+    const code = dmCode(pk), gid = gidOf(code); want.add(gid);
+    if (S.G[gid]) continue;
+    const g = newGroup(code); g.key = await dmKey(pk); g.dm = pk; g.creator = null;
+    g.mem = { [S.pk]: { at: 0, in: true }, [pk]: { at: 0, in: true } };
+    g.chans = { dmchat: { id: 'dmchat', by: S.pk, name: 'privado', kind: 'text', created: 0 }, dmcall: { id: 'dmcall', by: S.pk, name: 'Llamada', kind: 'voice', created: 1 } };
+    S.G[gid] = g; subGroup(g); pushPresence(false, g);
+  }
+  for (const [gid, g] of Object.entries(S.G)) if (g.dm && !want.has(gid)) {
+    if (S.inVoice && S.inVoice.sid === gid) leaveVoice(true);
+    Pool.unsub('g' + gid.slice(0, 12)); Pool.unsub('e' + gid.slice(0, 12)); delete S.G[gid];
+    if (S.sid === gid) { S.sid = null; syncGroups(); }
+  }
+  subProfiles(); schedRender();
+}
+const wantProf = new Set();
+function wantProfile(pk) { if (!S.profiles[pk] && !wantProf.has(pk)) { wantProf.add(pk); subProfiles(); } }
+const dmUnread = () => Object.values(S.G).some(g => g.dm && g.gid !== S.sid && chanUnread(g, g.chans.dmchat));
+const friendOnline = pk => { const g = dmGroupOf(pk), p = g?.peers[pk]; return !!(p && Date.now() - p.at < 150000); };
+async function findUser(user) {
+  user = String(user || '').trim().replace(/^@/, '').toLowerCase();
+  if (!USER_RE.test(user)) return null;
+  const evs = (await Pool.query([{ kinds: [K_PROF], '#u': [user] }], 5000)).filter(ev => !isDeletedProf(ev));
+  if (!evs.length) return null;
+  evs.sort((a, b) => a.created_at - b.created_at);
+  for (const ev of evs) takeProfile(ev);
+  return evs[0].pubkey;
+}
+async function addFriend(pk) {
+  if (pk === S.pk) return toast('No puedes agregarte a ti mismo.');
+  if (isFriend(pk)) return openDM(pk);
+  if (S.freq[pk]) return acceptFriend(pk);
+  if (BLOCK.has(pk)) setBlock(pk, false);
+  S.friends[pk] = { st: 'out', at: Date.now() }; await saveFriends();
+  await friendSend(pk, 'req'); wantProfile(pk);
+  toast(`Solicitud enviada a ${nameOf(pk)}`); renderFriends(); renderAll();
+}
+async function acceptFriend(pk) { setFriend(pk, 'ok'); await friendSend(pk, 'ok'); toast(`Ahora eres amigo de ${nameOf(pk)}`); renderFriends(); }
+async function rejectFriend(pk) { delete S.freq[pk]; FNO[pk] = Date.now(); ls.set('nido.fno', JSON.stringify(FNO)); await friendSend(pk, 'no'); renderFriends(); renderAll(); }
+async function removeFriend(pk) { const was = S.friends[pk]; setFriend(pk, null); await friendSend(pk, was?.st === 'out' ? 'no' : 'del'); renderFriends(); renderAll(); }
+function openDM(pk, call) {
+  const g = dmGroupOf(pk); if (!g) return;
+  closeModal(); closeNest(); selectServer(g.gid);
+  if (call) { goSection('voz'); if (!(S.inVoice && S.inVoice.sid === g.gid)) joinVoice('dmcall'); }
+  else selectChannel('dmchat');
+}
+const FR_ICO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M17 8v6M14 11h6"/></svg>';
+const CALL_ICO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.4 0 .8-.2 1z"/></svg>';
+function renderFriends() {
+  const box = $('#frBox'); if (!box) return;
+  const reqs = Object.keys(S.freq).filter(pk => !BLOCK.has(pk));
+  const out = Object.keys(S.friends).filter(pk => S.friends[pk].st === 'out');
+  const ok = Object.keys(S.friends).filter(isFriend).sort((a, b) => (friendOnline(b) - friendOnline(a)) || nameOf(a).localeCompare(nameOf(b)));
+  const row = (pk, acts, sub) => `<div class="frow">${av(pk, friendOnline(pk) ? 'on' : '')}<div class="fn"><b>${esc(nameOf(pk))}</b><small>${sub}</small></div><div class="fa">${acts}</div></div>`;
+  const unread = pk => { const g = dmGroupOf(pk); return g && g.gid !== S.sid && chanUnread(g, g.chans.dmchat); };
+  const calling = pk => { const g = dmGroupOf(pk), p = g?.peers[pk]; return !!(p && p.voice && Date.now() - p.at < 60000); };
+  const at = pk => S.profiles[pk]?.user ? '@' + esc(S.profiles[pk].user) : '';
+  box.innerHTML = (reqs.length ? `<div class="plab">Solicitudes (${reqs.length})</div>` + reqs.map(pk => row(pk, `<button class="btn sm" data-fa="${esc(pk)}">Aceptar</button><button class="ghost sm" data-fr="${esc(pk)}">Rechazar</button>`, at(pk) || 'Quiere ser tu amigo')).join('') : '')
+    + `<div class="plab">Tus amigos${ok.length ? ` (${ok.length})` : ''}</div>` + (ok.length ? ok.map(pk => row(pk, `<button class="btn sm" data-fo="${esc(pk)}">Escribir${unread(pk) ? '<em class="dot"></em>' : ''}</button><button class="ghost sm ic" data-fc="${esc(pk)}" title="Llamar" aria-label="Llamar a ${esc(nameOf(pk))}">${CALL_ICO}</button><button class="ghost sm ic" data-fm="${esc(pk)}" aria-label="Más opciones">⋯</button>`, calling(pk) ? '📞 Te está llamando' : friendOnline(pk) ? '<i class="ondot"></i>Conectado' : at(pk))).join('') : '<p class="note">Todavía no tienes amigos agregados. Escribe su usuario arriba, o pulsa en alguien de una pandilla → «Agregar amigo».</p>')
+    + (out.length ? `<div class="plab">Enviadas</div>` + out.map(pk => row(pk, `<button class="ghost sm" data-fx="${esc(pk)}">Cancelar</button>`, 'Esperando a que acepte')).join('') : '');
+}
+function friendsModal() {
+  closeNest();
+  modal(`<h2>Amigos</h2>
+  <form id="frAdd" class="frAdd" autocomplete="off"><input id="frUser" placeholder="Usuario de tu amigo (por ejemplo, pepe_23)" maxlength="21" aria-label="Usuario de tu amigo"><button class="btn" id="frGo">Agregar</button></form>
+  <p class="note">Tu usuario es <b>@${esc(S.user)}</b>: pásaselo a tus amigos para que te agreguen. Los chats privados van cifrados y solo los leéis vosotros dos.</p>
+  <div id="frBox" class="frbox"></div>
+  <div class="row"><button class="btn" id="mNo">Cerrar</button></div>`);
+  modal.closable = true; $('#mNo').onclick = closeModal; renderFriends();
+  $('#frAdd').onsubmit = async e => {
+    e.preventDefault(); const u = $('#frUser').value.trim(); if (!u) return;
+    $('#frGo').disabled = true; $('#frGo').textContent = 'Buscando…';
+    const pk = await findUser(u).catch(() => null);
+    $('#frGo').disabled = false; $('#frGo').textContent = 'Agregar';
+    if (!pk) return toast('No encuentro a nadie con ese usuario. Revisa que esté bien escrito.');
+    $('#frUser').value = ''; addFriend(pk);
+  };
+  $('#frBox').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+    if (d.fa) acceptFriend(d.fa); else if (d.fr) rejectFriend(d.fr); else if (d.fx) removeFriend(d.fx);
+    else if (d.fo) openDM(d.fo); else if (d.fc) openDM(d.fc, true); else if (d.fm) friendMenu(d.fm);
+  };
+}
+function friendMenu(pk) {
+  modal(profileCard(pk, S.profiles[pk], false) + `<div class="row pacts"><button class="ghost danger" id="fDel">Eliminar amigo</button><button class="ghost danger" id="fBlk">Bloquear</button></div><button class="ghost" id="mNo">Volver</button>`);
+  $('#mNo').onclick = friendsModal;
+  $('#fDel').onclick = () => { modal(`<h2>¿Eliminar a ${esc(nameOf(pk))}?</h2><p>Dejaréis de ser amigos y desaparecerá el chat privado. Podéis volver a agregaros cuando queráis.</p><div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn danger" id="mOk">Eliminar</button></div>`); $('#mNo').onclick = friendsModal; $('#mOk').onclick = async () => { await removeFriend(pk); friendsModal(); toast('Amigo eliminado'); }; };
+  $('#fBlk').onclick = async () => { await removeFriend(pk); setBlock(pk, true); friendsModal(); toast(`${nameOf(pk)} está bloqueado: no podrá escribirte ni enviarte solicitudes.`); };
+}
+// Te llaman por privado: aviso con «Contestar» y un timbre suave
+const RING = {};
+function ringCheck(g, pk, wasVoice) {
+  if (!g.dm || pk !== g.dm || BLOCK.has(pk)) return;
+  const p = g.peers[pk], inCall = S.inVoice && S.inVoice.sid === g.gid;
+  if (!p.voice || wasVoice || inCall || Date.now() - (RING[pk] || 0) < 30000) return;
+  RING[pk] = Date.now();
+  $('#ring')?.remove();
+  const bar = document.createElement('div'); bar.id = 'ring';
+  bar.innerHTML = `${av(pk)}<span><b>${esc(nameOf(pk))}</b> te está llamando</span><button class="btn" id="ringGo">${CALL_ICO} Contestar</button><button class="ghost" id="ringNo">Ahora no</button>`;
+  document.body.appendChild(bar);
+  let n = 0;
+  const tick = setInterval(() => { const q = g.peers[pk], gone = !q || !q.voice || Date.now() - q.at > 60000;
+    if (++n > 12 || !document.getElementById('ring') || gone || (S.inVoice && S.inVoice.sid === g.gid)) { clearInterval(tick); if (n > 12 || gone) bar.remove(); return; }
+    sfx('peerIn'); }, 2200);
+  sfx('peerIn');
+  if (NV.notify && (document.hidden || (NV.setKeys && !document.hasFocus()))) NV.notify({ title: `${nameOf(pk)} te está llamando`, body: 'Abre Velone para contestar', extra: { gid: g.gid, cid: 'dmchat' } });
+  $('#ringGo').onclick = () => { bar.remove(); openDM(pk, true); };
+  $('#ringNo').onclick = () => bar.remove();
+}
+
 let profSubKey = '';
 function subProfiles() {
   const pks = new Set([S.pk]);
   for (const g of Object.values(S.G)) for (const pk of members(g)) pks.add(pk);
+  for (const pk of [...Object.keys(S.friends), ...Object.keys(S.freq), ...wantProf]) pks.add(pk);
   const list = [...pks].sort(), key = list.join(',');
   if (key === profSubKey) return; profSubKey = key;
   Pool.sub('prof', [{ kinds: [K_PROF], authors: list, '#d': ['nido-profile'] }], ev => { takeProfile(ev); schedRender(); });
@@ -304,9 +474,9 @@ async function syncGroups() {
     const g = newGroup(code); g.key = await gkeyOf(code); S.G[g.gid] = g;
     subGroup(g);
   }
-  for (const gid of Object.keys(S.G)) if (!S.myServers.includes(S.G[gid].code)) { Pool.unsub('g' + gid.slice(0, 12)); Pool.unsub('e' + gid.slice(0, 12)); delete S.G[gid]; }
+  for (const gid of Object.keys(S.G)) if (!S.G[gid].dm && !S.myServers.includes(S.G[gid].code)) { Pool.unsub('g' + gid.slice(0, 12)); Pool.unsub('e' + gid.slice(0, 12)); delete S.G[gid]; }
   const ids = S.myServers.map(gidOf);
-  if (!S.sid || !ids.includes(S.sid)) { const last = ls.get('nido.sid'); selectServer(ids.includes(last) ? last : ids[0] || null); }
+  if (!S.sid || !(ids.includes(S.sid) || isDM(S.G[S.sid]))) { const last = ls.get('nido.sid'); selectServer(ids.includes(last) ? last : ids[0] || null); }
   subProfiles(); renderAll();
 }
 function subGroup(g) {
@@ -317,7 +487,7 @@ function subGroup(g) {
   setTimeout(() => { if (!g.loaded) { g.loaded = true; afterLoad(g); } }, 6000);
   Pool.sub('e' + g.gid.slice(0, 12), [{ kinds: [K_EPH], '#n': [g.gid], since: Math.floor(Date.now() / 1000) - 5 }], async ev => {
     const d = await unseal(g.key, ev.content);
-    if (d && d.t === 'pres' && ev.pubkey !== S.pk) { const old = g.peers[ev.pubkey]; if (!old || Date.now() - old.at > 60000 || old.voice !== (typeof d.voice === 'string' ? d.voice : null) || old.vs !== (typeof d.vs === 'string' ? d.vs : null)) presReply(g); g.peers[ev.pubkey] = { cid: d.cid, typing: !!d.typing, voice: typeof d.voice === 'string' ? d.voice : null, vs: typeof d.vs === 'string' ? d.vs : null, mu: !!d.mu, df: !!d.df, ai: d.ai === true, yt: d.yt === true, at: Date.now() }; schedRender(); if (S.inVoice) vReconcile(); }
+    if (d && d.t === 'pres' && ev.pubkey !== S.pk) { const old = g.peers[ev.pubkey], wasV = !!(old && old.voice && Date.now() - old.at < 60000); if (!old || Date.now() - old.at > 60000 || old.voice !== (typeof d.voice === 'string' ? d.voice : null) || old.vs !== (typeof d.vs === 'string' ? d.vs : null)) presReply(g); g.peers[ev.pubkey] = { cid: d.cid, typing: !!d.typing, voice: typeof d.voice === 'string' ? d.voice : null, vs: typeof d.vs === 'string' ? d.vs : null, mu: !!d.mu, df: !!d.df, ai: d.ai === true, yt: d.yt === true, at: Date.now() }; if (g.dm) { ringCheck(g, ev.pubkey, wasV); renderFriends(); } schedRender(); if (S.inVoice) vReconcile(); }
     else if (d && d.t === 'rtc' && d.to === S.pk && ev.pubkey !== S.pk) vOnSignal(g, ev.pubkey, d, ev.created_at);
   });
 }
@@ -341,6 +511,8 @@ function saveRejoin() { try { if (S.inVoice) sessionStorage.setItem('nido.rejoin
 const txt = (v, n) => String(v ?? '').slice(0, n);
 function handleGroupEvent(g, ev, d) {
   const pk = ev.pubkey, ms = Number(d.ms) || ev.created_at * 1000;
+  if (g.dm && pk !== S.pk && pk !== g.dm) return;
+  if (g.dm && ['server', 'join', 'leave', 'chan', 'chandel', 'mod', 'report'].includes(d.t)) return;
   switch (d.t) {
     case 'server':
       if (ms >= g.nameAt) { g.name = txt(d.name, 40); g.nameAt = ms; }
@@ -368,7 +540,7 @@ function handleGroupEvent(g, ev, d) {
       if (d.bot === 'dj' && YTQ.wait && YTQ.wait.cid === cid && ms >= YTQ.wait.at - 2000) YTQ.wait = null;
       if (NV.notify && pk !== S.pk && (document.hidden || (NV.setKeys && !document.hasFocus())) && Date.now() - ms < 60000 && !BLOCK.has(pk) && !banned(g, pk) && g.loaded) {
         const who = d.ai === true ? 'Velone IA' : d.bot === 'dj' ? 'DJ Velone' : nameOf(pk);
-        NV.notify({ title: `${who} · ${g.name || 'Velone'}`, body: clean(txt(d.text, 2000)).slice(0, 140), extra: { gid: g.gid, cid } });
+        NV.notify({ title: g.dm ? `${who} (privado)` : `${who} · ${g.name || 'Velone'}`, body: clean(txt(d.text, 2000)).slice(0, 140), extra: { gid: g.gid, cid } });
       }
       if (d.ai === true && AI.wait && AI.wait.cid === cid && ms >= AI.wait.at - 5000) { AI.wait = null; setTimeout(renderTyping); }
       arr.sort((a, b) => a.ms - b.ms); if (arr.length > 400) arr.splice(0, arr.length - 400);
@@ -385,7 +557,7 @@ function handleGroupEvent(g, ev, d) {
     case 'report': if (!g.reports.some(r => r.id === ev.id)) { g.reports.push({ id: ev.id, by: pk, mid: txt(d.mid, 80), author: txt(d.author, 64), text: txt(d.text, 300), why: txt(d.why, 40), ms }); S.modVer++; } break;
     case 'dj': if (ms >= g.djAt && d.state && typeof d.state === 'object') { g.dj = sanitizeDJ(d.state); g.djAt = ms; djNoteTitles(g); S.djVer++; vSig = ''; applyDJ(); } break;
   }
-  if (g.gid === S.sid) schedRender();
+  if (g.gid === S.sid || (g.dm && d.t === 'msg')) { schedRender(); if (g.dm) renderFriends(); }
 }
 function sanitizeDJ(s) {
   const tr = t => t && t.kind === 'yt' && /^[\w-]{11}$/.test(t.vid || '') ? { uid: txt(t.uid, 12), kind: 'yt', vid: t.vid, title: txt(t.title, 100) || YT_DEF, dur: Math.min(43200, Math.max(0, Number(t.dur) || 0)), by: txt(t.by, 64) } : null;
@@ -617,17 +789,20 @@ function shrink(file, w, h, maxLen) {
 const bannerCss = p => p?.bannerImg ? `background:${BANNERS[0]} url('${esc(p.bannerImg)}') center/cover` : `background:${BANNERS.includes(p?.banner) ? p.banner : BANNERS[0]}`;
 const avBig = (pk, p) => p?.avatar ? `<img class="avb" style="background:${colorOf(pk)}" src="${esc(p.avatar)}" alt="">` : `<span class="avb" style="background:${colorOf(pk)}">${esc(ini(p?.name))}</span>`;
 function profileCard(pk, p, edit) {
-  return `<div class="pc"><div class="pban" style="${bannerCss(p)}">${edit ? '<button class="pedit" id="pBanBtn">📷 Cambiar banner</button>' : ''}</div>
+  return `<div class="pc"><div class="pban" style="${bannerCss(p)}">${edit ? `<div class="pbanbtns">${p?.bannerImg ? '<button class="pedit" id="rmBan">Quitar</button>' : ''}<button class="pedit" id="pBanBtn">📷 Cambiar banner</button></div>` : ''}</div>
  <div class="phead">${avBig(pk, p)}${edit ? '<button class="pedit pav" id="pAvBtn">Cambiar foto</button>' : ''}</div>
  ${edit ? '' : `<h2 style="margin-top:8px">${esc(p?.name || 'Alguien')}</h2>${p?.user ? `<p class="pbio">@${esc(p.user)}</p>` : ''}${p?.bio ? `<p class="pbio">${esc(p.bio)}</p>` : ''}`}</div>`;
 }
 function viewProfile(pk) {
   const p = S.profiles[pk]; if (!p) return;
   const g = G(), other = pk !== S.pk, mod = g && g.creator === S.pk && other;
-  modal(profileCard(pk, p, false) + (other ? `<div class="row pacts"><button class="ghost" id="pBlock">${BLOCK.has(pk) ? 'Desbloquear' : 'Bloquear'}</button><button class="ghost" id="pReport">Denunciar</button>${mod ? `<button class="ghost danger" id="pBan">${banned(g, pk) ? 'Readmitir' : 'Expulsar'}</button>` : ''}</div>` : '') + `<button class="ghost" id="mNo">Cerrar</button>`);
+  const fr = S.friends[pk]?.st, frBtn = other ? `<button class="btn" id="pFriend">${fr === 'ok' ? 'Escribir por privado' : fr === 'out' ? 'Solicitud enviada' : S.freq[pk] ? 'Aceptar solicitud' : 'Agregar amigo'}</button>${fr === 'ok' ? `<button class="ghost" id="pCall">${CALL_ICO} Llamar</button>` : ''}` : '';
+  modal(profileCard(pk, p, false) + (other ? `<div class="row pacts">${frBtn}</div><div class="row pacts"><button class="ghost" id="pBlock">${BLOCK.has(pk) ? 'Desbloquear' : 'Bloquear'}</button><button class="ghost" id="pReport">Denunciar</button>${mod ? `<button class="ghost danger" id="pBan">${banned(g, pk) ? 'Readmitir' : 'Expulsar'}</button>` : ''}</div>` : '') + `<button class="ghost" id="mNo">Cerrar</button>`);
   modal.closable = true;
   $('#mNo').onclick = closeModal;
   if (!other) return;
+  $('#pFriend').onclick = () => { if (fr === 'ok') openDM(pk); else if (fr !== 'out') { addFriend(pk); closeModal(); } };
+  if ($('#pCall')) $('#pCall').onclick = () => openDM(pk, true);
   $('#pBlock').onclick = () => BLOCK.has(pk) ? (setBlock(pk, false), toast('Desbloqueado'), closeModal()) : blockAsk(pk);
   $('#pReport').onclick = () => reportModal(pk, null);
   if (mod) $('#pBan').onclick = () => banned(g, pk) ? modAct(g, { act: 'unban', who: pk }, 'Ha vuelto a la pandilla') : banAsk(pk);
@@ -638,7 +813,6 @@ function profileModal() {
     modal(profileCard(S.pk, p, true) + `
  <label class="fl">Nombre visible<input id="nameIn" maxlength="32" value="${esc(p.name)}"></label>
  <label class="fl">Sobre mí<input id="bioIn" maxlength="120" placeholder="Juego a… / Me encanta…" value="${esc(p.bio || '')}"></label>
- <div class="fl">Banner<div class="row banrow"><button class="ghost" id="pBanPick">📷 Foto del ordenador</button>${p.bannerImg ? '<button class="ghost" id="rmBan">Quitar foto</button>' : ''}</div><span class="note">O elige un color:</span><div class="sws">${BANNERS.map(c => `<button class="swb ${!p.bannerImg && p.banner === c ? 'on' : ''}" data-bc="${c}" style="background:${c}" aria-label="Color ${c}"></button>`).join('')}</div></div>
  ${p.avatar ? `<div class="row">${p.avatar ? '<button class="ghost" id="rmAv">Quitar foto</button>' : ''}</div>` : ''}
  <input type="file" id="pFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
  <p class="note">Tu usuario: @${esc(S.user)}</p>
@@ -660,7 +834,7 @@ function profileModal() {
       const f = await NV.pickPhoto(); if (!f) return;
       $('#pFile').onchange({ target: { files: [f], value: '' } });
     };
-    $('#pAvBtn').onclick = () => pick('avatar'); $('#pBanBtn').onclick = $('#pBanPick').onclick = () => pick('bannerImg');
+    $('#pAvBtn').onclick = () => pick('avatar'); $('#pBanBtn').onclick = () => pick('bannerImg');
     const ban = document.querySelector('.pban');
     ban.ondragover = e => { e.preventDefault(); ban.classList.add('drop'); };
     ban.ondragleave = () => ban.classList.remove('drop');
@@ -701,7 +875,7 @@ function renderAll() {
   const vg = vGroup(); if (vg && S.inVoice && vg.chans[S.inVoice.cid] && !alive(vg, vg.chans[S.inVoice.cid])) { leaveVoice(true); toast('La sala de voz se ha borrado.'); }
   renderHeader(); renderNestMenu(); renderRooms(); renderVDock(); renderPeople();
   const chat = S.view === 'chat';
-  const cc = G()?.chans[S.cid]; $('#composer').placeholder = cc?.kind === 'ai' ? 'Pregúntale algo a Velone IA…' : cc ? `Escribe en #${cc.name}…` : 'Escribe un mensaje…';
+  const cc = G()?.chans[S.cid]; $('#composer').placeholder = cc?.kind === 'ai' ? 'Pregúntale algo a Velone IA…' : G()?.dm ? `Escribe a ${nameOf(G().dm)}…` : cc ? `Escribe en #${cc.name}…` : 'Escribe un mensaje…';
   $('#msgs').hidden = !chat; $('#send').hidden = !chat || !S.cid; $('#typing').hidden = !chat; $('#dj').hidden = chat;
   if (chat) renderMsgs(); else if (S.view === 'voice') renderVoice(); else renderAI0();
   renderTyping();
@@ -727,22 +901,26 @@ function goSection(sec) {
 }
 function renderHeader() {
   const g = G(), others = S.myServers.map(gidOf).some(id => id !== S.sid && S.G[id] && nestUnread(S.G[id]));
-  const n = g ? (g.name || (g.loaded ? 'Pandilla' : 'Cargando…')) : 'Elige una pandilla';
-  $('#nestBtn').innerHTML = `<b style="background:${g ? colorOf(g.gid) : 'rgba(255,255,255,.2)'}">${esc(ini(n))}</b><span>${esc(n)}</span>${others ? '<em class="dot"></em>' : ''}${ICONS.chev}`;
+  const n = g ? (g.dm ? nameOf(g.dm) : g.name || (g.loaded ? 'Pandilla' : 'Cargando…')) : 'Elige una pandilla';
+  $('#nestBtn').innerHTML = g?.dm ? `${av(g.dm, 's' + (friendOnline(g.dm) ? ' on' : ''))}<span>${esc(n)}<small class="dmtag">privado</small></span>${others ? '<em class="dot"></em>' : ''}${ICONS.chev}`
+    : `<b style="background:${g ? colorOf(g.gid) : 'rgba(255,255,255,.2)'}">${esc(ini(n))}</b><span>${esc(n)}</span>${others ? '<em class="dot"></em>' : ''}${ICONS.chev}`;
+  const fb = $('#friendsBtn'); if (fb) { const nreq = Object.keys(S.freq).filter(pk => !BLOCK.has(pk)).length;
+    fb.innerHTML = FR_ICO + '<span>Amigos</span>' + (nreq ? `<small>${nreq}</small>` : dmUnread() ? '<em class="dot"></em>' : ''); }
   const sec = section(), vin = g ? voiceIn() : {}, inV = Object.values(vin).reduce((a, x) => a + x.length, 0);
   const dot = l => l.some(c => chanUnread(g, c) && !(S.view === 'chat' && c.id === S.cid)) ? '<em class="dot"></em>' : '';
-  const tabs = [['chat', 'Chat', ICONS.chat, g ? dot(plainChans(g)) : ''], ['voz', 'Voz', ICONS.voz, inV ? `<small>${inV}</small>` : ''], ['ia', 'IA', SPARK.replace(/16/g, '20'), g ? dot(aiChans(g)) : '']];
+  const tabs = [['chat', 'Chat', ICONS.chat, g ? dot(plainChans(g)) : ''], ['voz', g?.dm ? 'Llamada' : 'Voz', g?.dm ? CALL_ICO.replace(/16/g, '20') : ICONS.voz, inV ? `<small>${inV}</small>` : ''], ['ia', 'IA', SPARK.replace(/16/g, '20'), g ? dot(aiChans(g)) : '']].filter(t => !(g?.dm && t[0] === 'ia'));
   $('#secs').innerHTML = g ? tabs.map(([k, l, ic, b]) => `<button class="sec ${sec === k ? 'on' : ''}" data-sec="${k}" aria-current="${sec === k}">${ic}<span>${l}</span>${b}</button>`).join('') : '';
   const live = new Set(g ? livePeers(g).map(([pk]) => pk) : []), on = g ? members(g).filter(pk => pk === S.pk || live.has(pk)).sort((a, b) => (b === S.pk) - (a === S.pk)) : [];
-  $('#peopleBtn').hidden = !g; $('#inviteBtn').hidden = !g;
+  $('#peopleBtn').hidden = !g || !!g.dm; $('#inviteBtn').hidden = !g || !!g.dm;
   if (g) $('#peopleBtn').innerHTML = on.slice(0, 4).map(pk => av(pk, 's')).join('') + `<span>${on.length}/${members(g).length}</span>`;
   $('#editMe').innerHTML = S.pk ? av(S.pk, 's') : '';
 }
 function renderNestMenu() {
   const m = $('#nestMenu'); if (m.hidden) return;
-  m.innerHTML = `<div class="plab">Tus pandillas</div>` + (S.myServers.map(gidOf).filter(id => S.G[id]).map(id => { const g = S.G[id], n = g.name || (g.loaded ? 'Pandilla' : 'Cargando…');
+  const gg = G() && !G().dm ? G() : null;
+  m.innerHTML = `<button class="pitem act" id="hFriends"><b>${FR_ICO.replace(/20/g, '16')}</b><span>Amigos y chats privados</span>${Object.keys(S.freq).length ? '<em class="dot"></em>' : ''}</button><div class="psep"></div><div class="plab">Tus pandillas</div>` + (S.myServers.map(gidOf).filter(id => S.G[id]).map(id => { const g = S.G[id], n = g.name || (g.loaded ? 'Pandilla' : 'Cargando…');
     return `<button class="pitem ${id === S.sid ? 'on' : ''}" data-s="${esc(id)}"><b style="background:${colorOf(id)}">${esc(ini(n))}</b><span>${esc(n)}</span>${id !== S.sid && nestUnread(g) ? '<em class="dot"></em>' : ''}${id === S.sid ? '<i>✓</i>' : ''}</button>`; }).join('') || '<p class="note" style="padding:4px 12px">Todavía no estás en ninguna pandilla.</p>') +
-    `${G() && G().creator === S.pk ? (() => { const n = pendingReports(G()).length; return `<div class="psep"></div><button class="pitem act" id="hReports"><b>!</b><span>Denuncias${n ? ` (${n} pendiente${n > 1 ? 's' : ''})` : ''}</span>${n ? '<em class="dot"></em>' : ''}</button>`; })() : ''}${G() ? `<div class="psep"></div><button class="pitem act" id="menuInvite"><b>＋</b><span>Invitar a alguien a «${esc(G().name || 'esta pandilla')}»</span></button>` : ''}<div class="psep"></div><button class="pitem act" id="hUpdates"><b>↻</b><span>Buscar actualizaciones</span></button><div class="psep"></div><button class="pitem act" id="hNew"><b>+</b><span>Crear una pandilla nueva</span></button><button class="pitem act" id="hJoin"><b>#</b><span>Unirme con un código</span></button>${G() ? `<div class="psep"></div><button class="pitem act danger" id="leaveAsk"><b>↩</b><span>Salir de «${esc(G().name || 'esta pandilla')}»</span></button>` : ''}`;
+    `${gg && gg.creator === S.pk ? (() => { const n = pendingReports(G()).length; return `<div class="psep"></div><button class="pitem act" id="hReports"><b>!</b><span>Denuncias${n ? ` (${n} pendiente${n > 1 ? 's' : ''})` : ''}</span>${n ? '<em class="dot"></em>' : ''}</button>`; })() : ''}${gg ? `<div class="psep"></div><button class="pitem act" id="menuInvite"><b>＋</b><span>Invitar a alguien a «${esc(G().name || 'esta pandilla')}»</span></button>` : ''}<div class="psep"></div><button class="pitem act" id="hUpdates"><b>↻</b><span>Buscar actualizaciones</span></button><div class="psep"></div><button class="pitem act" id="hNew"><b>+</b><span>Crear una pandilla nueva</span></button><button class="pitem act" id="hJoin"><b>#</b><span>Unirme con un código</span></button>${gg ? `<div class="psep"></div><button class="pitem act danger" id="leaveAsk"><b>↩</b><span>Salir de «${esc(G().name || 'esta pandilla')}»</span></button>` : ''}`;
 }
 function openNest() { const m = $('#nestMenu'), r = $('#nestBtn').getBoundingClientRect(); m.style.left = Math.max(8, Math.min(r.left, innerWidth - 308)) + 'px'; m.hidden = false; $('#nestBtn').setAttribute('aria-expanded', 'true'); renderNestMenu(); }
 function closeNest() { $('#nestMenu').hidden = true; $('#nestBtn').setAttribute('aria-expanded', 'false'); }
@@ -750,17 +928,18 @@ document.addEventListener('mousedown', e => { if (!$('#nestMenu').hidden && !e.t
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeNest(); document.body.classList.remove('people'); if ($('#ov').classList.contains('show') && modal.closable) closeModal(); } });
 function renderRooms() {
   const r = $('#rooms'), g = G(), sec = section();
-  if (!g || sec === 'musica') { r.hidden = true; return; }
+  if (!g || sec === 'musica' || (g.dm && sec === 'chat')) { r.hidden = true; return; }
   r.hidden = false;
   let chips = '', add = '';
   if (sec === 'chat') { chips = plainChans(g).map(c => `<button class="chip ${c.id === S.cid ? 'on' : ''}" data-c="${esc(c.id)}"><i>#</i>${esc(c.name)}${c.id !== S.cid && chanUnread(g, c) ? '<em class="dot"></em>' : ''}</button>`).join(''); add = 'Canal'; }
   else if (sec === 'ia') { chips = aiChans(g).map(c => `<button class="chip ai ${c.id === S.cid ? 'on' : ''}" data-c="${esc(c.id)}">${SPARK}${esc(c.name)}${c.id !== S.cid && chanUnread(g, c) ? '<em class="dot"></em>' : ''}</button>`).join(''); add = 'Chat con IA'; }
   else { const vin = voiceIn(); chips = voiceChans(g).map(c => { const ppl = vin[c.id] || []; return `<button class="chip ${c.id === S.vcid ? 'on' : ''}" data-v="${esc(c.id)}">${SPK}${esc(c.name)}${ppl.length ? `<span class="cav">${ppl.slice(0, 3).map(pk => av(pk, 'xs')).join('')}</span>` : ''}</button>`; }).join(''); add = 'Sala de voz'; }
   const curId = sec === 'voz' ? S.vcid : S.cid, cur = curId && g.chans[curId];
+  if (g.dm) { r.innerHTML = `<div class="chips">${chips}</div>`; return; }
   r.innerHTML = `<div class="chips">${chips}<button class="chip add" id="addChan" data-k="${sec === 'voz' ? 'voice' : sec === 'ia' ? 'ai' : 'text'}">+ ${add}</button>${cur && alive(g, cur) ? `<button class="chip chopt" id="chanOpts" title="Opciones de este canal" aria-label="Opciones de este canal">⋯</button>` : ''}</div>`;
 }
 function renderPeople() {
-  const g = G(); if (!g) { $('#people').innerHTML = ''; return; }
+  const g = G(); if (!g || g.dm) { $('#people').innerHTML = ''; if (g?.dm) document.body.classList.remove('people'); return; }
   const on = new Set(livePeers(g).map(([pk]) => pk)); on.add(S.pk);
   const list = members(g).sort((a, b) => (on.has(b) - on.has(a)) || nameOf(a).localeCompare(nameOf(b)));
   $('#people').innerHTML = `<button class="mb" id="djBot"><span class="av s djav">${DJ_ICON.replace(/20/g, '16')}</span><span>DJ Velone</span><em class="bot">BOT</em></button>` + list.map(pk => `<button class="mb ${on.has(pk) ? '' : 'off'}" data-p="${esc(pk)}">${av(pk, 's ' + (on.has(pk) ? 'on' : ''))}<span>${esc(nameOf(pk))}${pk === S.pk ? ' (tú)' : ''}</span>${pk === g.creator ? '<em>creador</em>' : ''}</button>`).join('') ;
@@ -790,7 +969,7 @@ function renderMsgs() {
   if (banned(g, S.pk)) { box.innerHTML = '<div class="hello"><h2>Te han expulsado de esta pandilla</h2><p>Quien la creó te ha sacado. Ya no puedes escribir ni hablar aquí. Puedes salir de ella desde el menú de pandillas.</p></div>'; return; }
   const c = g.chans[S.cid]; let prev = null;
   box.innerHTML = (c?.kind === 'ai' ? `<div class="hello aihello"><span class="av aiav">${SPARK.replace(/16/g, '30')}</span><h2>Pregúntale a Velone IA</h2><p>Escribe tu pregunta y la IA responde aquí, a la vista de toda la pandilla. Recuerda lo último que se ha hablado en este canal.</p><p class="note">${(NV.web || NV.native) ? 'Funciona dentro de tu dispositivo: gratis, sin cuentas y sin mandar nada a otras webs. La primera vez se descarga (unos 470 MB). Si un amigo tiene Velone abierto en Windows con la IA activada, responde su ordenador, que tiene una IA más lista. Es una IA pequeña, así que a veces se equivoca.' : 'Funciona dentro del ordenador de quien pregunta: gratis, sin cuentas, sin límites y sin mandar nada a otras webs. La primera vez se descarga (alrededor de 1 GB). Si un amigo pregunta desde el móvil, también le puede responder tu ordenador. Es una IA pequeña, así que a veces se equivoca.'}</p></div>`
-    : list.length ? '' : `<div class="hello"><h2>Este es el principio de #${esc(c?.name || '')}</h2><p>${g.loaded ? 'Saluda, que nadie muerde.' : 'Descargando mensajes…'}</p></div>`) + list.map(m => {
+    : list.length ? '' : g.dm ? `<div class="hello"><span class="dmhello">${av(g.dm)}</span><h2>Tu chat privado con ${esc(nameOf(g.dm))}</h2><p>Solo lo veis vosotros dos: va cifrado y nadie más lo puede leer. También podéis llamaros desde «Llamada».</p></div>` : `<div class="hello"><h2>Este es el principio de #${esc(c?.name || '')}</h2><p>${g.loaded ? 'Saluda, que nadie muerde.' : 'Descargando mensajes…'}</p></div>`) + list.map(m => {
     const newDay = !prev || new Date(prev.ms).toDateString() !== new Date(m.ms).toDateString();
     const before = prev; const first = newDay || prev.pk !== m.pk || prev.ai !== m.ai || prev.bot !== m.bot || m.ms - prev.ms > 300000; prev = m;
     const sep = newDay ? `<div class="day"><span>${dayLabel(m.ms)}</span></div>` : '';
@@ -833,6 +1012,9 @@ async function pushPresence(typing = false, only) {
   }
 }
 setInterval(() => { if (Date.now() - presAt > 25000) pushPresence(S.typing); }, 5000);
+// En los chats privados se avisa de que estás conectado cada minuto (para la lista de amigos)
+let dmPresAt = 0;
+setInterval(() => { if (!S.sk || Date.now() - dmPresAt < 60000) return; dmPresAt = Date.now(); for (const g of Object.values(S.G)) if (g.dm && g.gid !== S.sid && !(S.inVoice && S.inVoice.sid === g.gid)) pushPresence(false, g); }, 5000);
 
 /* ================= Enviar ================= */
 $('#send').onsubmit = async e => {
@@ -882,6 +1064,7 @@ document.addEventListener('click', async e => {
     case 'editMe': profileModal(); break;
     case 'inviteBtn': showCode(G().code, false); break;
     case 'hUpdates': closeNest(); updatesModal(); break;
+    case 'friendsBtn': case 'hFriends': friendsModal(); break;
     case 'hReports': closeNest(); reportsModal(); break;
     case 'menuInvite': closeNest(); showCode(G().code, false); break;
     case 'peopleBtn': document.body.classList.toggle('people'); break;
@@ -1959,7 +2142,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.1.4';
+const APP_VER = '5.2.0';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);

@@ -575,6 +575,32 @@ form#send{position:relative}
 @media (max-width:640px){.updpill{padding:6px 10px;font-size:12px;margin-right:6px}}
 .updpill[hidden]{display:none}
 @media (max-width:640px){#upd{left:10px;right:10px;top:auto;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:none;max-width:none}#upd span{flex:1 1 100%}}
+.hfr{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 14px;border-radius:99px;border:0;cursor:pointer;background:rgba(255,255,255,.06);color:var(--ink,#fff);font:700 13px inherit;font-family:inherit;position:relative}
+.hfr:hover{background:rgba(255,255,255,.1)}
+.hfr small{min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#ff5a4e;color:#fff;font-size:11px;display:inline-grid;place-items:center}
+.hfr .dot{position:absolute;top:8px;right:8px}
+@media(max-width:1100px){.hfr span{display:none}.hfr{padding:0 11px}}
+.frAdd{display:flex;gap:8px;margin:6px 0 4px}.frAdd input{flex:1;min-width:0}.frAdd .btn{width:auto;margin:0;padding:0 16px}
+.frbox{max-height:52vh;overflow:auto;margin:8px -4px 4px;padding:0 4px}
+.frbox .plab{margin:12px 0 4px}
+.frow{display:flex;align-items:center;gap:10px;padding:8px;border-radius:12px}
+.frow:hover{background:rgba(255,255,255,.04)}
+.frow .fn{flex:1;min-width:0;display:flex;flex-direction:column}.frow .fn b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frow .fn small{color:var(--mut,#9aa3b2);font-size:12px;display:flex;align-items:center;gap:5px}
+.frow .fa{display:flex;gap:6px;flex:none}
+.frow .btn.sm,.frow .ghost.sm{width:auto;margin:0;padding:7px 12px;min-height:0;font-size:13px;position:relative}
+.frow .ghost.ic{padding:7px 9px}
+.frow .btn .dot{position:absolute;top:-3px;right:-3px}
+.ondot{width:8px;height:8px;border-radius:50%;background:#2bd47d;display:inline-block}
+.dmtag{display:block;font-size:10px;font-weight:600;opacity:.6;line-height:1}
+.dmhello .av{width:64px;height:64px;font-size:26px;margin:0 auto 10px}
+#ring{position:fixed;z-index:70;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:10px 12px 10px 12px;border-radius:16px;background:var(--panel,#1d1f2b);border:1px solid #2bd47d;box-shadow:0 10px 34px rgba(0,0,0,.5);max-width:calc(100% - 24px);flex-wrap:wrap}
+#ring .btn{background:linear-gradient(135deg,#2bd47d,#18a865);display:inline-flex;gap:6px;align-items:center}
+#ring .btn,#ring .ghost{width:auto;margin:0;padding:8px 14px}
+#ring .av{animation:updp 1.2s ease-in-out infinite}
+.pban{z-index:1}.phead{z-index:2;pointer-events:none}.phead>*{pointer-events:auto}
+.pbanbtns{position:absolute;right:12px;top:12px;display:flex;gap:8px;z-index:3}
+.pbanbtns .pedit{position:static}
 /* Solo versión web: zonas seguras del iPhone (muesca y barra inferior) y teclado */
 body{padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 #send{padding-bottom:max(12px,env(safe-area-inset-bottom))}

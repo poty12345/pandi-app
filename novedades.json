@@ -1,5 +1,15 @@
 [
   {
+    "version": "5.2.0",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Amigos: agrega a tus amigos por su usuario (o pulsando en alguien de una pandilla) y acepta o rechaza solicitudes.",
+      "Chats privados cifrados: solo los leéis vosotros dos.",
+      "Llamadas privadas con aviso «te está llamando» y botón Contestar.",
+      "Perfil: el botón «Cambiar banner» ya funciona y se ha quitado el apartado repetido."
+    ]
+  },
+  {
     "version": "5.1.4",
     "fecha": "2026-12-22",
     "cambios": [
