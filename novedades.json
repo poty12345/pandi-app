@@ -1,5 +1,13 @@
 [
   {
+    "version": "5.1.0",
+    "fecha": "2026-12-22",
+    "cambios": [
+      "Windows: Velone se actualiza solo. Descarga la versión nueva en segundo plano (unos 2 MB) y te avisa para reiniciar.",
+      "Si una actualización fallara al arrancar, Velone vuelve solo a la versión anterior."
+    ]
+  },
+  {
     "version": "5.0.0",
     "fecha": "2026-12-22",
     "cambios": [

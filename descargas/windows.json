@@ -1,10 +1,18 @@
 {
- "version": "5.0.0",
- "size": 115569161,
+ "version": "5.1.0",
+ "app": {
+  "file": "app-5.1.0.asar.gz",
+  "size": 7453804,
+  "sha256": "4f28673e8168c0b0914458dd787a0a2692a6efcd2cca339b220e7e27225a9711",
+  "electron": "33.4.11",
+  "unpacked": "46b504a8bc2373263318afd30a4abd163e1f5fc4e3280c63211a17e6a41eae64"
+ },
+ "zipVersion": "5.1.0",
+ "size": 115571550,
  "parts": [
   "Velone-Windows-0.part",
   "Velone-Windows-1.part",
   "Velone-Windows-2.part"
  ],
- "sha256": "dbf512e49f53d1bc1916794a5fed06622acaadaf8ebb2a8bb4030c1c3ac3bbc9"
+ "sha256": "30ccc4065fa879335b700b1639ad56f00642a68ef93ea87697b93f9cbaf1e86c"
 }

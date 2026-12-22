@@ -1803,7 +1803,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.0.0';
+const APP_VER = '5.1.0';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);
@@ -1818,7 +1818,7 @@ async function updatesModal() {
   const list = news.slice(0, 6).map((v, i) => `<div class="updv ${i === 0 ? 'last' : ''}"><div><b>${esc(v.version)}</b>${i === 0 ? '<em>la última</em>' : ''}${v.version === mine ? '<em class="mine">la tuya</em>' : ''}<small>${esc(v.fecha || '')}</small></div>
     <ul>${(v.cambios || []).slice(0, 6).map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>`).join('');
   modal(`<h2>Actualizaciones</h2>${status}
- ${NV.appVersion && newer ? `<button class="btn" id="updGo2">Descargar la ${esc(last)} para Windows</button>` : ''}
+ ${NV.appVersion && newer ? `<button class="btn" id="updGo2">${NV.updateCheck ? 'Actualizar ahora' : `Descargar la ${esc(last)} para Windows`}</button>` : ''}
  ${!NV.appVersion && !NV.native ? `<button class="btn" id="updWin">Descargar Velone para Windows (${esc(last)})</button>` : ''}
  ${list ? `<h3 style="margin:16px 0 6px">Novedades recientes</h3><div class="updlist">${list}</div>` : ''}
  <p class="note">Se descarga siempre la última versión: es la que funciona con las de tus amigos y la más segura.</p>
@@ -1826,7 +1826,7 @@ async function updatesModal() {
   $('#mNo').onclick = closeModal;
   $('#updOther').onclick = () => installModal();
   if ($('#updWin')) $('#updWin').onclick = () => installModal('windows');
-  if ($('#updGo2')) $('#updGo2').onclick = () => updateSteps(last);
+  if ($('#updGo2')) $('#updGo2').onclick = () => { if (NV.updateCheck) { $('#updGo2').disabled = true; $('#updGo2').textContent = 'Descargando…'; checkUpdate(true); } else updateSteps(last); };
 }
 function updateSteps(ver) {
   modal(`<h2>Actualizar Velone a la ${esc(ver)}</h2>
@@ -1840,9 +1840,25 @@ function updateSteps(ver) {
 /* ================= Aviso de versión nueva (Windows) ================= */
 const newerVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 let updShown = '';
+// Windows: la actualización se descarga sola (unos 2 MB) y se aplica al reiniciar Velone
+function updReadyBar(ver) {
+  $('#upd')?.remove();
+  const bar = document.createElement('div'); bar.id = 'upd';
+  bar.innerHTML = `<span>✓ Velone <b>${esc(ver)}</b> ya está descargada.${S.inVoice ? ' Reinicia cuando acabe la llamada.' : ''}</span><button class="btn" id="updGo">Reiniciar ahora</button><button class="ghost" id="updNo">Luego</button>`;
+  document.body.appendChild(bar);
+  $('#updNo').onclick = () => { bar.remove(); toast('Se pondrá sola la próxima vez que abras Velone.'); };
+  $('#updGo').onclick = () => { if (S.inVoice) leaveVoice(true); setTimeout(() => NV.updateRestart(), 300); };
+}
 async function checkUpdate(manual) {
   if (!NV.appVersion) return;
   if (manual) toast('Buscando actualizaciones…');
+  if (NV.updateCheck) {
+    let r = null; try { r = await NV.updateCheck(); } catch (e) {}
+    if (r && r.status === 'ready') { if (manual) closeModal(); if (updShown !== 'r' + r.version || manual) { updShown = 'r' + r.version; updReadyBar(r.version); } return; }
+    if (r && r.status === 'latest') { if (manual) toast(`Ya tienes la última versión (${r.version}).`); return; }
+    if (r && r.status === 'error') { if (manual) toast('No se ha podido descargar la actualización. Mira tu conexión a internet.'); return; }
+    // status «full»: esta vez hace falta el zip entero (cambió el motor o una pieza interna)
+  }
   try {
     const mine = await NV.appVersion();
     const r = await fetch('https://poty12345.github.io/pandi-app/descargas/windows.json?t=' + Date.now(), { cache: 'no-store' });
