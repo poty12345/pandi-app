@@ -390,45 +390,85 @@ function openDM(pk, call) {
 }
 const FR_ICO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M17 8v6M14 11h6"/></svg>';
 const CALL_ICO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.4 0 .8-.2 1z"/></svg>';
+// Panel de amigos (como Discord): chats privados a la izquierda y pestañas Conectados · Todos · Pendientes · Añadir
+let frTab = '', frQ = '', frSig = '';
+const CHAT_ICO = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2z"/></svg>';
+const frUnread = pk => { const g = dmGroupOf(pk); return !!(g && g.gid !== S.sid && chanUnread(g, g.chans.dmchat)); };
+const frCalling = pk => { const g = dmGroupOf(pk), p = g?.peers[pk]; return !!(p && p.voice && Date.now() - p.at < 60000); };
+const frAt = pk => S.profiles[pk]?.user ? '@' + S.profiles[pk].user : '';
 function renderFriends() {
   const box = $('#frBox'); if (!box) return;
   const reqs = Object.keys(S.freq).filter(pk => !BLOCK.has(pk));
   const out = Object.keys(S.friends).filter(pk => S.friends[pk].st === 'out');
   const ok = Object.keys(S.friends).filter(isFriend).sort((a, b) => (friendOnline(b) - friendOnline(a)) || nameOf(a).localeCompare(nameOf(b)));
-  const row = (pk, acts, sub) => `<div class="frow">${av(pk, friendOnline(pk) ? 'on' : '')}<div class="fn"><b>${esc(nameOf(pk))}</b><small>${sub}</small></div><div class="fa">${acts}</div></div>`;
-  const unread = pk => { const g = dmGroupOf(pk); return g && g.gid !== S.sid && chanUnread(g, g.chans.dmchat); };
-  const calling = pk => { const g = dmGroupOf(pk), p = g?.peers[pk]; return !!(p && p.voice && Date.now() - p.at < 60000); };
-  const at = pk => S.profiles[pk]?.user ? '@' + esc(S.profiles[pk].user) : '';
-  box.innerHTML = (reqs.length ? `<div class="plab">Solicitudes (${reqs.length})</div>` + reqs.map(pk => row(pk, `<button class="btn sm" data-fa="${esc(pk)}">Aceptar</button><button class="ghost sm" data-fr="${esc(pk)}">Rechazar</button>`, at(pk) || 'Quiere ser tu amigo')).join('') : '')
-    + `<div class="plab">Tus amigos${ok.length ? ` (${ok.length})` : ''}</div>` + (ok.length ? ok.map(pk => row(pk, `<button class="btn sm" data-fo="${esc(pk)}">Escribir${unread(pk) ? '<em class="dot"></em>' : ''}</button><button class="ghost sm ic" data-fc="${esc(pk)}" title="Llamar" aria-label="Llamar a ${esc(nameOf(pk))}">${CALL_ICO}</button><button class="ghost sm ic" data-fm="${esc(pk)}" aria-label="Más opciones">⋯</button>`, calling(pk) ? '📞 Te está llamando' : friendOnline(pk) ? '<i class="ondot"></i>Conectado' : at(pk))).join('') : '<p class="note">Todavía no tienes amigos agregados. Escribe su usuario arriba, o pulsa en alguien de una pandilla → «Agregar amigo».</p>')
-    + (out.length ? `<div class="plab">Enviadas</div>` + out.map(pk => row(pk, `<button class="ghost sm" data-fx="${esc(pk)}">Cancelar</button>`, 'Esperando a que acepte')).join('') : '');
+  const online = ok.filter(friendOnline);
+  if (!frTab) frTab = reqs.length ? 'pend' : online.length ? 'on' : ok.length ? 'all' : 'add';
+  const q = frQ.trim().toLowerCase(), match = pk => !q || nameOf(pk).toLowerCase().includes(q) || frAt(pk).toLowerCase().includes(q);
+  const status = pk => frCalling(pk) ? '<i class="ondot"></i>Te está llamando' : friendOnline(pk) ? '<i class="ondot"></i>Conectado' : 'Desconectado';
+  const ib = (attr, pk, ico, label, cls = '') => `<button class="fib ${cls}" ${attr}="${esc(pk)}" title="${label}" aria-label="${label}">${ico}</button>`;
+  const row = (pk, sub, acts, open) => `<div class="frow${open ? ' click' : ''}"${open ? ` data-fo="${esc(pk)}"` : ''}>${av(pk, friendOnline(pk) ? 'on' : '')}<div class="fn"><b>${esc(nameOf(pk))}</b><small>${sub}</small></div><div class="fa">${acts}</div></div>`;
+  const friendRow = pk => row(pk, status(pk), ib('data-fo', pk, CHAT_ICO + (frUnread(pk) ? '<em class="dot"></em>' : ''), 'Escribir') + ib('data-fc', pk, CALL_ICO.replace(/16/g, '18'), 'Llamar', frCalling(pk) ? 'ring' : '') + ib('data-fm', pk, '⋯', 'Más opciones'), true);
+  let body = '';
+  if (frTab === 'on' || frTab === 'all') {
+    const list = (frTab === 'on' ? online : ok).filter(match);
+    body = `<input id="frQ" class="frq" placeholder="Buscar" value="${esc(frQ)}" aria-label="Buscar amigo">`
+      + `<div class="plab">${frTab === 'on' ? 'Conectados' : 'Todos tus amigos'} — ${list.length}</div>`
+      + (list.map(friendRow).join('') || `<p class="frempty">${q ? 'Nadie con ese nombre.' : frTab === 'on' ? 'Ninguno de tus amigos está conectado ahora mismo.' : 'Todavía no tienes amigos. Pulsa «Añadir amigo».'}</p>`);
+  } else if (frTab === 'pend') {
+    body = (reqs.length ? `<div class="plab">Te quieren agregar — ${reqs.length}</div>` + reqs.map(pk => row(pk, esc(frAt(pk)) || 'Quiere ser tu amigo', ib('data-fa', pk, '✓', 'Aceptar', 'yes') + ib('data-fr', pk, '✕', 'Rechazar', 'no'))).join('') : '')
+      + (out.length ? `<div class="plab">Enviadas — ${out.length}</div>` + out.map(pk => row(pk, 'Esperando a que acepte', ib('data-fx', pk, '✕', 'Cancelar solicitud', 'no'))).join('') : '')
+      + (!reqs.length && !out.length ? '<p class="frempty">No tienes solicitudes pendientes.</p>' : '');
+  } else {
+    body = `<h3>Añadir amigo</h3><p class="note">Escribe su usuario de Velone. Tu usuario es <b>@${esc(S.user)}</b> <button class="linkb" id="frCopy">Copiar</button></p>
+      <form id="frAdd" class="frAdd" autocomplete="off"><input id="frUser" placeholder="Por ejemplo, pepe_23" maxlength="21" aria-label="Usuario de tu amigo"><button class="btn" id="frGo">Enviar solicitud</button></form>
+      <p class="note">También puedes pulsar en alguien de una pandilla y elegir «Agregar amigo». Los chats privados van cifrados: solo los leéis vosotros dos.</p>`;
+  }
+  const tabs = [['on', 'Conectados'], ['all', 'Todos'], ['pend', 'Pendientes', reqs.length], ['add', 'Añadir amigo']];
+  const top = `<div class="frtabs" role="tablist"><b class="frtitle">${FR_ICO} Amigos</b>${tabs.map(([k, l, n]) => `<button role="tab" data-tab="${k}" class="${k === 'add' ? 'addt ' : ''}${frTab === k ? 'on' : ''}">${l}${n ? `<small>${n}</small>` : ''}</button>`).join('')}<button class="frx" id="mNo" aria-label="Cerrar">✕</button></div>`;
+  // Chats privados: primero los que tienen mensajes sin leer, luego los conectados
+  const dms = [...ok].sort((a, b) => (frUnread(b) - frUnread(a)) || (friendOnline(b) - friendOnline(a)) || nameOf(a).localeCompare(nameOf(b)));
+  const side = `<div class="plab">Mensajes directos</div>` + (dms.map(pk => `<button class="dmi${frUnread(pk) ? ' unread' : ''}" data-fo="${esc(pk)}">${av(pk, 's' + (friendOnline(pk) ? ' on' : ''))}<b>${esc(nameOf(pk))}</b>${frUnread(pk) ? '<em class="dot"></em>' : ''}</button>`).join('') || '<p class="frempty sm">Aquí saldrán tus chats privados.</p>');
+  const sig = top + side + body;
+  if (sig === frSig && box.childElementCount) return;   // nada ha cambiado: no se toca la pantalla
+  const focused = document.activeElement?.id, val = $('#frUser')?.value || '';
+  frSig = sig;
+  $('#frTop').innerHTML = top; $('#frDms').innerHTML = side; box.innerHTML = body;
+  if ($('#frUser')) $('#frUser').value = val;
+  if (focused === 'frQ' && $('#frQ')) { const i = $('#frQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  if (focused === 'frUser' && $('#frUser')) $('#frUser').focus();
 }
-function friendsModal() {
+function friendsModal(tab) {
   closeNest();
-  modal(`<h2>Amigos</h2>
-  <form id="frAdd" class="frAdd" autocomplete="off"><input id="frUser" placeholder="Usuario de tu amigo (por ejemplo, pepe_23)" maxlength="21" aria-label="Usuario de tu amigo"><button class="btn" id="frGo">Agregar</button></form>
-  <p class="note">Tu usuario es <b>@${esc(S.user)}</b>: pásaselo a tus amigos para que te agreguen. Los chats privados van cifrados y solo los leéis vosotros dos.</p>
-  <div id="frBox" class="frbox"></div>
-  <div class="row"><button class="btn" id="mNo">Cerrar</button></div>`);
-  modal.closable = true; $('#mNo').onclick = closeModal; renderFriends();
-  $('#frAdd').onsubmit = async e => {
+  if (tab) frTab = tab;
+  frSig = '';
+  modal(`<div class="frui"><aside class="frside" id="frDms"></aside><section class="frmain"><div id="frTop"></div><div id="frBox" class="frbox"></div></section></div>`);
+  $('#ovCard').classList.add('frwide');
+  modal.closable = true; renderFriends();
+  const ui = $('#ovCard .frui');
+  ui.onclick = e => {
+    const t = e.target.closest('[data-tab],[data-fa],[data-fr],[data-fx],[data-fo],[data-fc],[data-fm],#mNo,#frCopy'); if (!t) return;
+    const d = t.dataset;
+    if (t.id === 'mNo') return closeModal();
+    if (t.id === 'frCopy') { navigator.clipboard?.writeText('@' + S.user).then(() => toast('Usuario copiado')).catch(() => {}); return; }
+    if (d.tab) { frTab = d.tab; frQ = ''; renderFriends(); if (frTab === 'add') $('#frUser')?.focus(); return; }
+    if (d.fa) acceptFriend(d.fa); else if (d.fr) rejectFriend(d.fr); else if (d.fx) removeFriend(d.fx);
+    else if (d.fc) openDM(d.fc, true); else if (d.fm) friendMenu(d.fm); else if (d.fo) openDM(d.fo);
+  };
+  ui.oninput = e => { if (e.target.id === 'frQ') { frQ = e.target.value; renderFriends(); } };
+  ui.onsubmit = async e => {
+    if (e.target.id !== 'frAdd') return;
     e.preventDefault(); const u = $('#frUser').value.trim(); if (!u) return;
     $('#frGo').disabled = true; $('#frGo').textContent = 'Buscando…';
     const pk = await findUser(u).catch(() => null);
-    $('#frGo').disabled = false; $('#frGo').textContent = 'Agregar';
+    if ($('#frGo')) { $('#frGo').disabled = false; $('#frGo').textContent = 'Enviar solicitud'; }
     if (!pk) return toast('No encuentro a nadie con ese usuario. Revisa que esté bien escrito.');
-    $('#frUser').value = ''; addFriend(pk);
-  };
-  $('#frBox').onclick = e => {
-    const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-    if (d.fa) acceptFriend(d.fa); else if (d.fr) rejectFriend(d.fr); else if (d.fx) removeFriend(d.fx);
-    else if (d.fo) openDM(d.fo); else if (d.fc) openDM(d.fc, true); else if (d.fm) friendMenu(d.fm);
+    $('#frUser').value = ''; await addFriend(pk); frTab = 'pend'; renderFriends();
   };
 }
 function friendMenu(pk) {
   modal(profileCard(pk, S.profiles[pk], false) + `<div class="row pacts"><button class="ghost danger" id="fDel">Eliminar amigo</button><button class="ghost danger" id="fBlk">Bloquear</button></div><button class="ghost" id="mNo">Volver</button>`);
-  $('#mNo').onclick = friendsModal;
-  $('#fDel').onclick = () => { modal(`<h2>¿Eliminar a ${esc(nameOf(pk))}?</h2><p>Dejaréis de ser amigos y desaparecerá el chat privado. Podéis volver a agregaros cuando queráis.</p><div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn danger" id="mOk">Eliminar</button></div>`); $('#mNo').onclick = friendsModal; $('#mOk').onclick = async () => { await removeFriend(pk); friendsModal(); toast('Amigo eliminado'); }; };
+  $('#mNo').onclick = () => friendsModal();
+  $('#fDel').onclick = () => { modal(`<h2>¿Eliminar a ${esc(nameOf(pk))}?</h2><p>Dejaréis de ser amigos y desaparecerá el chat privado. Podéis volver a agregaros cuando queráis.</p><div class="row"><button class="ghost" id="mNo">Cancelar</button><button class="btn danger" id="mOk">Eliminar</button></div>`); $('#mNo').onclick = () => friendsModal(); $('#mOk').onclick = async () => { await removeFriend(pk); friendsModal(); toast('Amigo eliminado'); }; };
   $('#fBlk').onclick = async () => { await removeFriend(pk); setBlock(pk, true); friendsModal(); toast(`${nameOf(pk)} está bloqueado: no podrá escribirte ni enviarte solicitudes.`); };
 }
 // Te llaman por privado: aviso con «Contestar» y un timbre suave
@@ -721,7 +761,7 @@ function chanOptions() {
   $('#mNo').onclick = closeModal;
   const b = $('#mDel'); if (b) b.onclick = async () => { b.disabled = true; await postGroup(g, { t: 'chandel', id: c.id }); closeModal(); renderAll(); toast('Borrado'); };
 }
-function modal(html, closable = true) { modal.closable = closable; $('#ovCard').innerHTML = html; const o = $('#ov'); o.classList.add('show'); o.onclick = e => { if (closable && e.target === o) closeModal(); }; }
+function modal(html, closable = true) { modal.closable = closable; $('#ovCard').className = 'card'; $('#ovCard').innerHTML = html; const o = $('#ov'); o.classList.add('show'); o.onclick = e => { if (closable && e.target === o) closeModal(); }; }
 function closeModal() { $('#ov').classList.remove('show'); }
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#ov').classList.contains('show') && $('#mNo')) closeModal(); });
 function newServerModal(tab = 'new') {
@@ -2151,7 +2191,7 @@ window.__nidoTrim = () => {
   msgSig = '';
 };
 /* ================= Actualizaciones y novedades ================= */
-const APP_VER = '5.2.7';
+const APP_VER = '5.2.8';
 const NEWS_URL = NV.web ? 'novedades.json' : 'https://poty12345.github.io/pandi-app/novedades.json';
 async function updatesModal() {
   modal(`<h2>Actualizaciones</h2><p class="note">Buscando la última versión…</p>`);

@@ -1,5 +1,15 @@
 [
   {
+    "version": "5.2.8",
+    "fecha": "2026-12-23",
+    "cambios": [
+      "Amigos renovado, más parecido a Discord: tus chats privados a la izquierda y pestañas arriba (Conectados, Todos, Pendientes y Añadir amigo), con buscador.",
+      "Al lado de cada amigo tienes botones para escribirle o llamarle. Si te llama, el botón de llamar se ilumina en verde.",
+      "La lista de amigos solo se vuelve a dibujar cuando cambia algo, así gasta menos.",
+      "Velone.exe ya lleva el logo de Velone (para verlo hay que descargar el zip nuevo)."
+    ]
+  },
+  {
     "version": "5.2.7",
     "fecha": "2026-12-22",
     "cambios": [

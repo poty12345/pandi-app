@@ -580,17 +580,48 @@ form#send{position:relative}
 .hfr small{min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#ff5a4e;color:#fff;font-size:11px;display:inline-grid;place-items:center}
 .hfr .dot{position:absolute;top:8px;right:8px}
 @media(max-width:1100px){.hfr span{display:none}.hfr{padding:0 11px}}
-.frAdd{display:flex;gap:8px;margin:6px 0 4px}.frAdd input{flex:1;min-width:0}.frAdd .btn{width:auto;margin:0;padding:0 16px}
-.frbox{max-height:52vh;overflow:auto;margin:8px -4px 4px;padding:0 4px}
-.frbox .plab{margin:12px 0 4px}
-.frow{display:flex;align-items:center;gap:10px;padding:8px;border-radius:12px}
-.frow:hover{background:rgba(255,255,255,.04)}
+/* Amigos (como Discord): mensajes directos a la izquierda, pestañas arriba */
+.card.frwide{width:min(860px,100%);height:min(620px,100%);padding:0;display:block;overflow:hidden}
+.frui{display:grid;grid-template-columns:230px 1fr;height:100%}
+.frside{background:var(--side);border-right:1px solid var(--line);padding:14px 8px;overflow:auto;contain:content}
+.frside .plab{padding:0 8px;margin:0 0 6px}
+.dmi{display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;border:0;border-radius:10px;background:none;color:var(--mute);font:600 14px inherit;font-family:inherit;cursor:pointer;text-align:left}
+.dmi b{flex:1;font-weight:inherit;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dmi:hover{background:rgba(255,255,255,.06);color:var(--ink)}
+.dmi.unread{color:var(--ink);font-weight:800}
+.frmain{display:flex;flex-direction:column;min-width:0;min-height:0}
+.frtabs{display:flex;align-items:center;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.frtitle{display:flex;align-items:center;gap:8px;font:800 15px inherit;font-family:inherit;padding:0 12px 0 4px;margin-right:4px;border-right:1px solid var(--line);white-space:nowrap}
+.frtitle svg{width:18px;height:18px;color:var(--mute)}
+.frtabs button{flex:none;border:0;background:none;color:var(--mute);font:700 13px inherit;font-family:inherit;padding:6px 10px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:6px}
+.frtabs button:hover{background:rgba(255,255,255,.06);color:var(--ink)}
+.frtabs button.on{background:rgba(255,255,255,.1);color:var(--ink)}
+.frtabs button small{min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#ff5a4e;color:#fff;font-size:11px;display:inline-grid;place-items:center}
+.frtabs .addt{background:#2bd47d;color:#062b17}.frtabs .addt:hover{background:#3fe08c;color:#062b17}.frtabs .addt.on{background:none;color:#2bd47d}
+.frtabs .frx{margin-left:auto;font-size:16px;padding:6px 9px}
+.frbox{flex:1;overflow:auto;padding:12px 16px 16px;contain:content}
+.frbox .plab{margin:10px 0 4px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.frbox h3{margin:4px 0 6px;font-size:16px}
+.frbox .note{margin:0 0 10px}
+.frq{width:100%;margin:0 0 4px}
+.frow{display:flex;align-items:center;gap:12px;padding:9px 8px;border-radius:10px;border-top:1px solid rgba(255,255,255,.04)}
+.frow.click{cursor:pointer}
+.frow:hover{background:rgba(255,255,255,.05);border-top-color:transparent}
+.frow:hover+.frow{border-top-color:transparent}
 .frow .fn{flex:1;min-width:0;display:flex;flex-direction:column}.frow .fn b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.frow .fn small{color:var(--mut,#9aa3b2);font-size:12px;display:flex;align-items:center;gap:5px}
-.frow .fa{display:flex;gap:6px;flex:none}
-.frow .btn.sm,.frow .ghost.sm{width:auto;margin:0;padding:7px 12px;min-height:0;font-size:13px;position:relative}
-.frow .ghost.ic{padding:7px 9px}
-.frow .btn .dot{position:absolute;top:-3px;right:-3px}
+.frow .fn small{color:var(--mute);font-size:12px;display:flex;align-items:center;gap:5px}
+.frow .fa{display:flex;gap:8px;flex:none}
+.fib{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.06);color:var(--mute);display:grid;place-items:center;cursor:pointer;position:relative;font:700 16px inherit;font-family:inherit}
+.fib:hover{color:var(--ink);background:rgba(255,255,255,.12)}
+.fib.yes:hover{color:#2bd47d}.fib.no:hover{color:#ff6f61}
+.fib.ring{color:#2bd47d;box-shadow:0 0 0 2px #2bd47d}
+.fib .dot{position:absolute;top:-2px;right:-2px}
+.frempty{color:var(--mute);text-align:center;padding:40px 10px}.frempty.sm{padding:10px 8px;text-align:left;font-size:13px}
+.linkb{border:0;background:none;color:var(--acc);font:700 13px inherit;font-family:inherit;cursor:pointer;padding:0 4px}
+.frAdd{display:flex;gap:8px;margin:0 0 10px;padding:6px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.frAdd input{flex:1;min-width:0;border:0!important;background:none!important}
+.frAdd .btn{width:auto;margin:0;padding:0 16px;white-space:nowrap}
+@media(max-width:640px){.card.frwide{height:100%;border-radius:18px}.frui{grid-template-columns:1fr}.frside{display:none}.frtitle{display:none}.frtabs{flex-wrap:wrap;padding:10px 44px 10px 10px;position:relative}.frtabs button{padding:6px 8px}.frtabs .frx{position:absolute;top:10px;right:8px}.frbox{padding:10px 12px}}
 .ondot{width:8px;height:8px;border-radius:50%;background:#2bd47d;display:inline-block}
 .dmtag{display:block;font-size:10px;font-weight:600;opacity:.6;line-height:1}
 .dmhello .av{width:64px;height:64px;font-size:26px;margin:0 auto 10px}
